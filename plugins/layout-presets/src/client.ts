@@ -1,4 +1,4 @@
-import { connectLayout, desiredWidth, findFrame, measure, rightHandle } from './host';
+import { connectLayout, desiredWidth, findFrame, measure, measureClosed, rightHandle } from './host';
 import { createGuides, reachablePresets } from './guides';
 
 interface Context {
@@ -12,6 +12,8 @@ const STORAGE_KEY = '@shellraining/dsh-layout-presets:right-ratio:v1';
 // 进入和脱离使用不同阈值，避免指针在吸附边缘来回跳动。单位为屏幕 CSS px。
 const SNAP_ENTER = 8;
 const SNAP_LEAVE = 22;
+// 右栏关闭时，宽度停止变化这么久之后才预写下次打开的宽度，拖动窗口时不必每帧重排隐藏的右栏内容。
+const CLOSED_SETTLE_MS = 150;
 
 function loadRatio(): number {
   try {
@@ -46,6 +48,9 @@ function install(layout: unknown): () => void {
   let raf = 0;
   let off: (() => void) | undefined;
   let lastRequest = '';
+  // 本插件最近一次写给宿主的宽度。右栏关闭时量不到实际宽度，只能据此判断是否需要重写。
+  let applied: number | null = null;
+  let settle = 0;
   let drag: Drag | null = null;
   const guides = createGuides();
   const events = new AbortController();
@@ -60,7 +65,7 @@ function install(layout: unknown): () => void {
     if (!disposed && !raf) raf = requestAnimationFrame(sync);
   }
   function setWidth(width: number): void {
-    try { bridge?.setWidth(width); } catch (error) {
+    try { bridge?.setWidth(width); applied = width; } catch (error) {
       console.warn('[layout-presets] Width API failed; plugin disabled.', error);
       cleanup();
     }
@@ -110,6 +115,22 @@ function install(layout: unknown): () => void {
     return current.snapped ?? width / geometry.available;
   }
 
+  // 右栏关闭期间宿主仍按上次的像素宽度打开它。窗口或左栏宽度变了以后先按比例改写，
+  // 下次打开的动画就直接展开到目标宽度，不会在动画结束后再被插件拉回比例而跳一下。
+  function closedWidth(): number | null {
+    if (drag || !frame || frame.hasAttribute('data-animating') || frame.hasAttribute('data-dragging')) return null;
+    const geometry = measureClosed(frame);
+    const width = geometry && desiredWidth(geometry, ratio);
+    if (width === null || (applied !== null && Math.abs(width - applied) < 1)) return null;
+    return width;
+  }
+  function writeClosed(): void {
+    settle = 0;
+    // 延时期间右栏可能已经打开，写入前重新测量。
+    const width = disposed ? null : closedWidth();
+    if (width !== null) setWidth(width);
+  }
+
   function sync(): void {
     raf = 0;
     if (disposed) return;
@@ -126,9 +147,15 @@ function install(layout: unknown): () => void {
         ] });
       }
     }
+    clearTimeout(settle);
+    settle = 0;
     if (drag) { updateDrag(); return; }
     const geometry = frame && measure(frame);
-    if (!geometry || geometry.frame.hasAttribute('data-dragging') || geometry.frame.hasAttribute('data-animating')) return;
+    if (!geometry) {
+      if (closedWidth() !== null) settle = setTimeout(writeClosed, CLOSED_SETTLE_MS);
+      return;
+    }
+    if (geometry.frame.hasAttribute('data-dragging') || geometry.frame.hasAttribute('data-animating')) return;
     const width = desiredWidth(geometry, ratio);
     if (width === null || Math.abs(width - geometry.right) < 1) { lastRequest = ''; return; }
     const request = `${geometry.viewport}:${geometry.available}:${width}`;
@@ -203,6 +230,7 @@ function install(layout: unknown): () => void {
     events.abort();
     releaseDrag();
     cancelAnimationFrame(raf);
+    clearTimeout(settle);
     resize.disconnect(); mutations.disconnect(); discovery.disconnect();
     off?.();
     guides.dispose();
