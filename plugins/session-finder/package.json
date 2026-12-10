@@ -1,0 +1,82 @@
+{
+  "name": "@shellraining/dsh-session-finder",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "快捷键唤起的会话搜索：凭标题、时间、工作区和对话内容找到任意 DSH 会话，中文可按任意片段搜索。",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.host.json && tsc -p tsconfig.client.json",
+    "build": "pnpm run typecheck && node build.ts"
+  },
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.3-alpha.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-primitives": "catalog:",
+    "@deepseek-ai/dsh-util-text-search": "catalog:",
+    "@deepseek-ai/schemastery": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "pinyin-pro": "catalog:",
+    "typescript": "catalog:"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-shortcuts",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "shellRaining",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shellRaining/dsh-plugins.git",
+    "directory": "plugins/session-finder"
+  },
+  "homepage": "https://github.com/shellRaining/dsh-plugins/tree/main/plugins/session-finder#readme",
+  "bugs": "https://github.com/shellRaining/dsh-plugins/issues",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "session",
+    "search"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

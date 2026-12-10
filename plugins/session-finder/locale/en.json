@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session finder",
+    "description": "Press ⌘⇧K (Ctrl+Shift+K on Windows and Linux) to find any session by its title, time, workspace, or conversation text. Chinese text matches any substring. Results are grouped by session with matching snippets, and Enter opens the session at the match. Search runs locally and calls no model."
+  }
+}

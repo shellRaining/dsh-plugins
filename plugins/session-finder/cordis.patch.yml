@@ -1,0 +1,9 @@
+# One dual-face row: the Host half indexes Session logs and serves the search
+# routes, the browser half (./client through dsh.client) draws the palette and
+# the settings page. The row name must equal the package name so the client
+# module registry attaches the browser half to this row.
+- insert:
+    - id: session-finder
+      name: '@shellraining/dsh-session-finder'
+      config:
+        cacheDir: !!js dshHomePath('cache', 'session-finder')

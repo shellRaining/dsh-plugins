@@ -14,6 +14,7 @@
 |  | [转圈图标降耗](plugins/spinner-throttle) | 运行中的转圈图标外观不变，渲染进程 CPU 占用降低 | `dsh plugin --profile web add @shellraining/dsh-spinner-throttle` |
 |  | [思考强度选择](plugins/effort-picker) | `/effort` 选思考强度，切换模型后立即弹出强度列表 | `dsh plugin --profile web add @shellraining/dsh-effort-picker` |
 |  | [Vim 菜单键位](plugins/vim-menu-keys) | 弹出列表里用 `Ctrl-n`/`Ctrl-p`、`Ctrl-j`/`Ctrl-k` 上下移动 | `dsh plugin --profile web add @shellraining/dsh-vim-menu-keys` |
+| <img src="plugins/session-finder/icon.svg" width="36" height="36" alt="" /> | [会话搜索](plugins/session-finder) | ⌘⇧K 凭标题、时间、工作区或对话内容找到任意会话，中文按任意片段匹配，回车打开并定位到命中处 | `dsh plugin --profile web add @shellraining/dsh-session-finder` |
 
 新增插件：[布局预设](plugins/layout-presets/README.md)，支持对话区与右栏比例保持、宽度比例预设和双击等分。安装：`dsh plugin --profile web add @shellraining/dsh-layout-presets`，兼容性限制见子包文档。
 

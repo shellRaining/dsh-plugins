@@ -194,6 +194,9 @@ catalogs:
     '@deepseek-ai/dsh-util-text-search':
       specifier: 0.2.3-alpha.2
       version: 0.2.3-alpha.2
+    '@deepseek-ai/schemastery':
+      specifier: 3.20.0-alpha.1
+      version: 3.20.0-alpha.1
     '@types/hast':
       specifier: 3.0.5
       version: 3.0.5
@@ -254,6 +257,9 @@ catalogs:
     micromark-util-types:
       specifier: 2.0.3
       version: 2.0.3
+    pinyin-pro:
+      specifier: 3.29.5
+      version: 3.29.5
     remark-parse:
       specifier: 11.0.0
       version: 11.0.0
@@ -359,6 +365,30 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  plugins/session-finder:
+    devDependencies:
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: 'catalog:'
+        version: 0.2.3-alpha.2(@deepseek-ai/cordis@4.2.0-alpha.1)
+      '@deepseek-ai/dsh-util-text-search':
+        specifier: 'catalog:'
+        version: 0.2.3-alpha.2(@deepseek-ai/cordis@4.2.0-alpha.1)
+      '@deepseek-ai/schemastery':
+        specifier: 'catalog:'
+        version: 3.20.0-alpha.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      '@types/react':
+        specifier: 'catalog:'
+        version: 18.3.31
+      pinyin-pro:
+        specifier: 'catalog:'
+        version: 3.29.5
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1428,6 +1458,9 @@ packages:
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
+
+  pinyin-pro@3.29.5:
+    resolution: {integrity: sha512-Fk5YoRmtdHqJWqAuzYVG/NzvzeCbaG+ZEwbY6Nbps3QAIrvQQEtcm49frcyCM8i2b5najnzPDtYqrHRYTTiuwQ==}
 
   postcss@8.5.32:
     resolution: {integrity: sha512-LJlKCCAUFKOuZxipUdYw1NzIITEsPcgyOG9LkvRJvuKj/bRzbuRY0ARXvL0pWGpsZvn8jku+LMep2eU0seHp8g==}
@@ -2499,6 +2532,8 @@ snapshots:
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
+
+  pinyin-pro@3.29.5: {}
 
   postcss@8.5.32:
     dependencies:
