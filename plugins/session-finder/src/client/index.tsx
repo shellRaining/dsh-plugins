@@ -98,7 +98,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig = {}): void {
     name: 'plugins.bundle.config',
     key: PACKAGE_NAME,
     locale: NS,
-    inject: () => face,
+    inject: () => ({ ...face, loadStatus: api.status }),
   }, SettingsPage)), 'session-finder: settings page');
 
   ctx.effect(() => () => { locating?.abort(); }, 'session-finder: locate');

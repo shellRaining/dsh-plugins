@@ -1,9 +1,13 @@
 // The search palette. Pure presentation over injected callbacks: it holds the
 // query, the current results and the selection, and asks the Host for results
 // and previews; opening a Session is the injected `open` callback's job.
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+//
+// Layout follows Win10's content-over-chrome rules: one left edge, three type
+// sizes, no boxes or key hints. Material, corners, Reveal and motion come from
+// the active theme (dsh-fluent-theme when installed), not from this file.
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { MatchSource, PreviewResult, SearchResult, SessionHit, Snippet, TextRange } from '../shared/protocol.ts';
+import type { IndexStatus, PreviewItem, QuerySummary, SearchResult, SessionHit, Snippet, TextRange } from '../shared/protocol.ts';
 import type { FinderApi } from './api.ts';
 import { FinderError } from './api.ts';
 import type { SelectorHook, Translate, WorkspaceSnapshot } from './host.ts';
@@ -13,6 +17,7 @@ import { paletteCss } from './styles.ts';
 const SEARCH_DEBOUNCE_MS = 120;
 const PREVIEW_DEBOUNCE_MS = 90;
 const REFRESH_WHILE_INDEXING_MS = 2000;
+const DAY_MS = 86_400_000;
 const NO_ARCHIVED: readonly string[] = [];
 
 export interface PaletteProps {
@@ -50,34 +55,108 @@ function relativeTime(time: number, language: string): string {
   if (Math.abs(hours) < 24) return format.format(hours, 'hour');
   const days = Math.round(hours / 24);
   if (Math.abs(days) < 7) return format.format(days, 'day');
-  return new Intl.DateTimeFormat(language, { year: 'numeric', month: 'numeric', day: 'numeric' }).format(time);
+  return new Intl.DateTimeFormat(language, sameYear(time)
+    ? { month: 'short', day: 'numeric' }
+    : { year: 'numeric', month: 'short', day: 'numeric' }).format(time);
+}
+
+function sameYear(time: number): boolean {
+  return new Date(time).getFullYear() === new Date().getFullYear();
+}
+
+type DayGroup = 'today' | 'yesterday' | 'week' | 'earlier';
+
+function startOfToday(): number {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+}
+
+function dayGroup(time: number, todayStart: number): DayGroup {
+  if (time >= todayStart) return 'today';
+  if (time >= todayStart - DAY_MS) return 'yesterday';
+  if (time >= todayStart - 6 * DAY_MS) return 'week';
+  return 'earlier';
+}
+
+/** A row's time under a day header: relative today, then the clock, the weekday, and finally the date. */
+function groupedTime(time: number, group: DayGroup, language: string): string {
+  if (group === 'today') return relativeTime(time, language);
+  const options: Intl.DateTimeFormatOptions = group === 'yesterday'
+    ? { hour: '2-digit', minute: '2-digit' }
+    : group === 'week'
+      ? { weekday: 'short', hour: '2-digit', minute: '2-digit' }
+      : sameYear(time) ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' };
+  return new Intl.DateTimeFormat(language, options).format(time);
+}
+
+function startedAt(time: number, language: string): string {
+  const options: Intl.DateTimeFormatOptions = sameYear(time)
+    ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+    : { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+  return new Intl.DateTimeFormat(language, options).format(time);
+}
+
+/** The days a time filter covers; its `to` is exclusive. */
+function rangeText(from: number, to: number, language: string): string {
+  const last = Math.max(from, to - 1);
+  const options: Intl.DateTimeFormatOptions = sameYear(from) && sameYear(last)
+    ? { month: 'short', day: 'numeric' }
+    : { year: 'numeric', month: 'short', day: 'numeric' };
+  return new Intl.DateTimeFormat(language, options).formatRange(from, last);
 }
 
 function SearchIcon(): ReactNode {
   return (
-    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.6" />
-      <path d="m13.2 13.2 3.6 3.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="9.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M5.9 10.1 1.5 14.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
     </svg>
   );
 }
 
-function statusText(t: Translate, result: SearchResult | null): string {
-  const index = result?.index;
-  if (index === undefined) return '';
+function GearIcon(): ReactNode {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  );
+}
+
+/** Index progress for the header, or null once the index is ready and healthy. */
+function indexNote(t: Translate, index: IndexStatus | undefined): { readonly text: string; readonly busy: boolean; readonly error: boolean } | null {
+  if (index === undefined) return null;
   switch (index.state) {
-    case 'starting': return t('status.starting');
-    case 'indexing': return t('status.indexing', { done: index.indexedSessions, total: index.totalSessions });
-    case 'error': return t('status.error', { message: index.error ?? '' });
-    case 'ready': return index.error === null
-      ? t('status.ready', { count: index.totalSessions })
-      : t('status.error', { message: index.error });
+    case 'starting': return { text: t('status.starting'), busy: true, error: false };
+    case 'indexing': return { text: t('status.indexing', { done: index.indexedSessions, total: index.totalSessions }), busy: true, error: false };
+    case 'error': return { text: t('status.error', { message: index.error ?? '' }), busy: false, error: true };
+    case 'ready': return index.error === null ? null : { text: t('status.error', { message: index.error }), busy: false, error: true };
   }
+}
+
+/** How the Host read the query's filters: the time range, workspaces and exclusions. */
+function filterNote(t: Translate, summary: QuerySummary | undefined, language: string): ReactNode[] {
+  if (summary === undefined) return [];
+  const parts: ReactNode[] = [];
+  if (summary.time !== null) {
+    parts.push(<Fragment key="time"><b>{summary.time.label}</b> {rangeText(summary.time.from, summary.time.to, language)}</Fragment>);
+  }
+  for (const name of summary.workspaces) parts.push(<Fragment key={`ws:${name}`}>{t('filter.workspace', { name })}</Fragment>);
+  for (const word of summary.excluded) parts.push(<Fragment key={`ex:${word}`}>{t('filter.excluded', { word })}</Fragment>);
+  return parts.flatMap((part, index) => index === 0 ? [part] : [<Fragment key={`sep:${index}`}> · </Fragment>, part]);
 }
 
 interface BodyProps extends Omit<PaletteProps, 'useFinder'> {
   readonly archived: ReadonlySet<string>;
 }
+
+interface LoadedPreview {
+  /** `${sessionId}:${seq}` of the snippet it was read for. */
+  readonly key: string;
+  readonly items: readonly PreviewItem[];
+}
+
+const snippetKey = (snippet: Snippet): string => `${snippet.sessionId}:${snippet.seq}`;
 
 function PaletteBody(props: BodyProps): ReactNode {
   const { t, api } = props;
@@ -86,7 +165,7 @@ function PaletteBody(props: BodyProps): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState(0);
   const [snippetIndex, setSnippetIndex] = useState(0);
-  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [preview, setPreview] = useState<LoadedPreview | null>(null);
   const [refresh, setRefresh] = useState(0);
   const composing = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -139,14 +218,14 @@ function PaletteBody(props: BodyProps): ReactNode {
   const snippet = current?.snippets[Math.min(snippetIndex, Math.max(current.snippets.length - 1, 0))];
 
   useEffect(() => {
-    if (current === undefined || snippet === undefined) {
-      setPreview(null);
-      return undefined;
-    }
+    if (current === undefined || snippet === undefined) return undefined;
+    const key = snippetKey(snippet);
     const controller = new AbortController();
     const timer = setTimeout(() => {
       api.preview(snippet.sessionId, current.sessionId, snippet.seq, query, controller.signal)
-        .then(setPreview, () => { if (!controller.signal.aborted) setPreview(null); });
+        .then((value) => { setPreview({ key, items: value.items }); }, () => {
+          if (!controller.signal.aborted) setPreview({ key, items: [] });
+        });
     }, PREVIEW_DEBOUNCE_MS);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [api, current, snippet, query]);
@@ -155,8 +234,18 @@ function PaletteBody(props: BodyProps): ReactNode {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [selected, hits]);
 
+  // Bring the match into view inside the preview pane only; scrollIntoView would also move the dialog.
   useEffect(() => {
-    previewRef.current?.querySelector('[data-focus]')?.scrollIntoView({ block: 'nearest' });
+    const pane = previewRef.current;
+    if (pane === null) return;
+    const mark = pane.querySelector('[data-focus] .sf-mark');
+    const target = mark ?? pane.querySelector('[data-focus]');
+    if (target === null) {
+      pane.scrollTop = 0;
+      return;
+    }
+    const offset = target.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    pane.scrollTop += offset - (mark === null ? 8 : pane.clientHeight / 3);
   }, [preview]);
 
   const openCurrent = (hit: SessionHit | undefined, chosen: Snippet | undefined): void => {
@@ -182,115 +271,142 @@ function PaletteBody(props: BodyProps): ReactNode {
   };
 
   const summary = result?.query;
-  const chips: string[] = [];
-  if (summary?.time) chips.push(t('filter.time', { label: summary.time.label }));
-  for (const name of summary?.workspaces ?? []) chips.push(t('filter.workspace', { name }));
-  for (const word of summary?.excluded ?? []) chips.push(t('filter.excluded', { word }));
+  /** Query words present: rank by relevance under "best match"; otherwise group by day like a recent list. */
+  const ranked = (summary?.terms.length ?? 0) > 0;
+  const filters = filterNote(t, summary, language);
+  const status = indexNote(t, result?.index);
+  const todayStart = startOfToday();
 
-  const searching = (summary?.terms.length ?? 0) > 0 || chips.length > 0;
+  const othersLabel = (): string => {
+    const others = Math.max(matched - 1, 0);
+    const count = cut ? `${others}+` : String(others);
+    return cut || matched > hits.length
+      ? t('group.othersLimited', { count, shown: hits.length - 1 })
+      : t('group.others', { count });
+  };
+
+  const rows: ReactNode[] = [];
+  let lastGroup: string | undefined;
+  hits.forEach((hit, index) => {
+    const group = ranked ? (index === 0 ? 'best' : 'others') : dayGroup(hit.lastActivity, todayStart);
+    if (group !== lastGroup) {
+      rows.push(
+        <div key={`group:${group}:${index}`} className="sf-group" role="presentation">
+          {group === 'others' ? othersLabel() : t(`group.${group}`)}
+        </div>,
+      );
+      lastGroup = group;
+    }
+    const isCurrent = index === selected;
+    const archived = props.archived.has(hit.sessionId);
+    const shown = ranked ? hit.snippets[isCurrent ? Math.min(snippetIndex, hit.snippets.length - 1) : 0] : undefined;
+    const when = group === 'best' || group === 'others'
+      ? relativeTime(hit.lastActivity, language)
+      : groupedTime(hit.lastActivity, group, language);
+    rows.push(
+      <button
+        type="button"
+        key={hit.sessionId}
+        role="option"
+        className="sf-hit"
+        aria-selected={isCurrent}
+        data-best={group === 'best' || undefined}
+        data-archived={archived || undefined}
+        tabIndex={-1}
+        onMouseDown={(event) => { event.preventDefault(); }}
+        onClick={() => { openCurrent(hit, hit.snippets[isCurrent ? snippetIndex : 0]); }}
+        onMouseEnter={() => { if (!isCurrent) { setSelected(index); setSnippetIndex(0); } }}
+      >
+        <span className="sf-line">
+          <span className="sf-title"><Marked text={hit.title || t('untitled')} ranges={hit.title ? hit.titleHighlights : []} /></span>
+          <span className="sf-when">{archived ? `${t('archived')} · ${when}` : when}</span>
+        </span>
+        <span className="sf-sub">{shown === undefined ? hit.workspace : <Marked text={shown.text} ranges={shown.highlights} />}</span>
+      </button>,
+    );
+  });
+
   const currentArchived = current !== undefined && props.archived.has(current.sessionId);
+  const items = preview !== null && snippet !== undefined && preview.key === snippetKey(snippet) ? preview.items : [];
+
+  // A recent list only needs to jog the memory: the message the Session started from.
+  const first = ranked ? undefined : items.find(item => item.focus) ?? items[0];
+  // Around a match, messages that do not mention the query only add noise.
+  const matching = ranked ? items.filter(item => item.focus || item.highlights.length > 0) : [];
+  const snippetTotal = current?.snippets.length ?? 0;
+  const section = first !== undefined
+    ? t(`source.${first.source}`)
+    : matching.length === 0
+      ? null
+      : snippetTotal > 1
+        ? t('preview.position', { at: Math.min(snippetIndex, snippetTotal - 1) + 1, total: snippetTotal })
+        : t('preview.match');
 
   return (
     <>
       <div className="sf-head">
-        <div className="sf-input-row">
-          <SearchIcon />
-          <input
-            className="sf-input"
-            data-modal-autofocus=""
-            value={query}
-            placeholder={t('placeholder')}
-            aria-label={t('dialog')}
-            spellCheck={false}
-            onChange={(event) => { setQuery(event.target.value); }}
-            onCompositionStart={() => { composing.current = true; }}
-            onCompositionEnd={() => { composing.current = false; }}
-            onKeyDown={onKeyDown}
-          />
-        </div>
-        <div className="sf-chips">{chips.map(chip => <span key={chip} className="sf-chip">{chip}</span>)}</div>
+        <SearchIcon />
+        <input
+          className="sf-input"
+          data-modal-autofocus=""
+          value={query}
+          placeholder={t('placeholder')}
+          aria-label={t('dialog')}
+          spellCheck={false}
+          onChange={(event) => { setQuery(event.target.value); }}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
+          onKeyDown={onKeyDown}
+        />
+        {filters.length > 0 && <span className="sf-note">{filters}</span>}
+        {status !== null && <span className="sf-note" data-error={status.error || undefined}>{status.text}</span>}
+        {props.openSettings !== undefined && (
+          <Button variant="ghost" size="sm" icon={<GearIcon />} aria-label={t('settings')} title={t('settings')} onClick={props.openSettings} />
+        )}
+        {status?.busy === true && <div className="sf-progress" aria-hidden="true"><span /><span /><span /><span /><span /></div>}
       </div>
       <div className="sf-body">
         <div className="sf-list" ref={listRef} role="listbox" aria-label={t('dialog')}>
-          {error !== null && <div className="sf-empty sf-error">{error}</div>}
-          {error === null && result !== null && hits.length === 0 && <div className="sf-empty">{t('noResults')}</div>}
-          {error === null && hits.length > 0 && (
-            <div className="sf-section">
-              {searching
-                ? (cut || matched > hits.length
-                    ? t('countLimited', { total: cut ? `${matched}+` : matched, shown: hits.length })
-                    : t('count', { total: hits.length }))
-                : t('recent')}
+          {error !== null && <div className="sf-empty" data-error="">{error}</div>}
+          {error === null && result !== null && hits.length === 0 && (
+            <div className="sf-empty">{t('noResults')}<p>{t('tips')}</p></div>
+          )}
+          {error === null && rows}
+        </div>
+        <div className="sf-preview" aria-live="polite">
+          {current !== undefined && (
+            <div className="sf-p-head">
+              <div className="sf-p-title"><Marked text={current.title || t('untitled')} ranges={current.title ? current.titleHighlights : []} /></div>
+              <div className="sf-p-meta">
+                {[
+                  current.workspace,
+                  t('meta.started', { date: startedAt(current.createdAt, language) }),
+                  t('meta.updated', { time: relativeTime(current.lastActivity, language) }),
+                  currentArchived ? t('archived') : null,
+                ].filter(part => part !== null && part !== '').join(' · ')}
+              </div>
+              <div className="sf-p-actions">
+                <Button variant="primary" size="sm" onClick={() => { openCurrent(current, snippet); }}>
+                  {currentArchived ? t('unarchiveOpen') : t('open')}
+                </Button>
+              </div>
+              {section !== null && <div className="sf-p-section">{section}</div>}
             </div>
           )}
-          {error === null && hits.map((hit, index) => {
-            const isCurrent = index === selected;
-            const archived = props.archived.has(hit.sessionId);
-            return (
-              <button
-                type="button"
-                key={hit.sessionId}
-                role="option"
-                className="sf-hit"
-                aria-selected={isCurrent}
-                data-archived={archived || undefined}
-                tabIndex={-1}
-                onMouseDown={(event) => { event.preventDefault(); }}
-                onClick={() => { openCurrent(hit, hit.snippets[isCurrent ? snippetIndex : 0]); }}
-                onMouseEnter={() => { if (!isCurrent) { setSelected(index); setSnippetIndex(0); } }}
-              >
-                <div className="sf-title"><Marked text={hit.title || t('untitled')} ranges={hit.title ? hit.titleHighlights : []} /></div>
-                <div className="sf-meta">
-                  <span>{hit.workspace}</span>
-                  <span>{relativeTime(hit.lastActivity, language)}</span>
-                  {hit.hitCount > 0 && <span>{t('hits', { count: hit.hitCount })}</span>}
-                  {hit.matched.filter((source: MatchSource) => source === 'title').map(source => (
-                    <span key={source} className="sf-tag">{t(`source.${source}`)}</span>
-                  ))}
-                  {archived && <span className="sf-tag" data-kind="archived">{t('archived')}</span>}
-                </div>
-                {hit.snippets.length > 0 && (
-                  <div className="sf-snippets">
-                    {hit.snippets.map((item, at) => (
-                      <div key={`${item.sessionId}:${item.seq}:${at}`} className="sf-snippet" data-current={(isCurrent && at === snippetIndex) || undefined}>
-                        <span className="sf-snippet-source">{t(`source.${item.source}`)}</span>
-                        <span className="sf-snippet-text"><Marked text={item.text} ranges={item.highlights} /></span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <div className="sf-preview" ref={previewRef} aria-live="polite">
-          {preview === null
-            ? <div className="sf-empty">{snippet === undefined ? t('preview.empty') : t('preview.loading')}</div>
-            : (
-              <>
-                <div className="sf-preview-title">{preview.title || t('untitled')}</div>
-                {preview.items.map(item => (
-                  <div key={`${item.seq}:${item.source}:${item.text.length}`} className="sf-item" data-focus={item.focus || undefined}>
-                    <div className="sf-item-head">{t(`source.${item.source}`)} · {relativeTime(item.time, language)}</div>
-                    <div className="sf-item-text"><Marked text={item.text} ranges={item.highlights} /></div>
-                  </div>
-                ))}
-              </>
+          <div className="sf-p-scroll" ref={previewRef}>
+            {first !== undefined && (
+              <div className="sf-item" data-only="">
+                <div className="sf-item-text">{first.text}</div>
+              </div>
             )}
+            {matching.map(item => (
+              <div key={`${item.seq}:${item.source}:${item.text.length}`} className="sf-item" data-focus={item.focus || undefined}>
+                <div className="sf-item-head">{t(`source.${item.source}`)} · {relativeTime(item.time, language)}</div>
+                <div className="sf-item-text"><Marked text={item.text} ranges={item.highlights} /></div>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-      <div className="sf-foot">
-        <div className="sf-foot-hints">
-          <span>{t('hint.move')}</span>
-          <span>{t('hint.snippet')}</span>
-          <span>{currentArchived ? t('hint.unarchive') : t('hint.open')}</span>
-          <span>{t('hint.close')}</span>
-        </div>
-        <span className="sf-foot-status">
-          {statusText(t, result)}
-          {result !== null && searching ? ` · ${t('elapsed', { ms: result.elapsedMs })}` : ''}
-        </span>
-        {props.openSettings !== undefined && <button type="button" onClick={props.openSettings}>{t('settings')}</button>}
       </div>
     </>
   );

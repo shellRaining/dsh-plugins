@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-session-finder",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "description": "快捷键唤起的会话搜索：凭标题、时间、工作区和对话内容找到任意 DSH 会话，中文可按任意片段搜索。",
   "main": "./lib/index.js",
