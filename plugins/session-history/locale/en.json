@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session history",
+    "description": "Adds a Session history page to the sidebar: browse every session by workspace, including folders no longer in the sidebar, filter by archive status, and search titles, IDs, or conversation text. Archived sessions open read-only without unarchiving, and one click unarchives and opens a session to continue it."
+  }
+}

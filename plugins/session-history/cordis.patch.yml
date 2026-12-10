@@ -1,0 +1,3 @@
+- insert:
+    - id: session-history
+      name: '@shellraining/dsh-session-history'
