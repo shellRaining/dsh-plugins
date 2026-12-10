@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Find in conversation",
+    "description": "On Desktop, press ⌘F (Ctrl+F on Windows and Linux) to find text in the current conversation the way a browser does: every match is highlighted, a counter shows your place, and Enter steps through matches. Matching ignores case and character width and works across bold text and inline code. Text in collapsed steps and reasoning is found too, and the step opens when you reach it."
+  }
+}

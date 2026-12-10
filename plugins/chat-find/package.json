@@ -1,0 +1,69 @@
+{
+  "name": "@shellraining/dsh-chat-find",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "像浏览器的 Ctrl+F 一样在当前会话里查找：高亮全部命中、显示计数、逐条跳转，收起的步骤和思考过程也能搜到并自动展开。",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "pnpm run typecheck && node build.ts"
+  },
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.3-alpha.2 <0.3.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-primitives": "catalog:",
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-shortcuts",
+        "@deepseek-ai/dsh-api-session-controller"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "shellRaining",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shellRaining/dsh-plugins.git",
+    "directory": "plugins/chat-find"
+  },
+  "homepage": "https://github.com/shellRaining/dsh-plugins/tree/main/plugins/chat-find#readme",
+  "bugs": "https://github.com/shellRaining/dsh-plugins/issues",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "find",
+    "search"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

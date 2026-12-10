@@ -1,0 +1,6 @@
+# One browser-only row: the Host half is empty, the browser half (./client
+# through dsh.client) draws the find bar. The row name must equal the package
+# name so the client module registry attaches the browser half to this row.
+- insert:
+    - id: chat-find
+      name: '@shellraining/dsh-chat-find'
