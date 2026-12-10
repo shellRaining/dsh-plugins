@@ -1,7 +1,8 @@
 // `/side` and `/btw` in the main composer. A `/` input-trigger source whose
-// leading-input claim opens a new side-chat tab and hands it the text after
-// the command as its first message. The line is settled in the browser: it
-// never reaches the host command registry, the main transcript or the model.
+// leading-input claim opens a launcher tab in the right sidebar; the launcher
+// forks the session and sends the text after the command as the fork's first
+// message. The line is settled in the browser: it never reaches the host
+// command registry, the main transcript or the model.
 import { IconNewChatOutlineRegular, IconQuestionOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search';
 import type {
@@ -39,7 +40,9 @@ export interface SideChatCommandOptions {
   readonly t: Translate;
   /** Whether the session may fork a side chat (false for subagent views). */
   readonly eligible: (sessionId: string) => boolean;
-  /** Open a new side-chat tab beside the session; throws when that is impossible. */
+  /** Whether the session has no conversation yet, so there is nothing to fork. */
+  readonly blank: (sessionId: string) => boolean;
+  /** Open a side-chat launcher beside the session; throws when that is impossible. */
   readonly open: (sessionId: string, prompt: string) => void;
 }
 
@@ -47,12 +50,13 @@ export interface SideChatCommandOptions {
  * Build the `/` source. Registered after the shell's command source, so a host
  * command of the same name keeps priority on Enter.
  */
-export function sideChatSource({ t, eligible, open }: SideChatCommandOptions): TriggerSource {
+export function sideChatSource({ t, eligible, blank, open }: SideChatCommandOptions): TriggerSource {
   const claim = (session: TriggerSession, name: CommandName): CommandClaim => ({
     name,
     token: `/${name} `,
     hint: t('command.hint'),
     submit: (args: string): Promise<CommandOutcome> => {
+      if (blank(session.sessionId)) return Promise.resolve({ kind: 'error', text: t('command.blank') });
       try {
         open(session.sessionId, args.trim());
         return Promise.resolve({ kind: 'success' });

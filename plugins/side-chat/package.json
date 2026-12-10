@@ -1,8 +1,8 @@
 {
   "name": "@shellraining/dsh-side-chat",
-  "version": "0.1.10",
+  "version": "0.2.0",
   "type": "module",
-  "description": "从当前会话派生临时侧边对话，可能修改工作区文件。",
+  "description": "用 /side 派生当前会话并在右侧栏打开，关闭标签即归档。",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -18,17 +18,16 @@
     "locale"
   ],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.host.json && tsc -p tsconfig.client.json",
+    "typecheck": "tsc -p tsconfig.json",
     "build": "pnpm run typecheck && node build.ts"
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.2-rc.1 <0.3.0"
+    "dsh": ">=0.2.3-alpha.2 <0.3.0"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-primitives": "catalog:",
     "@deepseek-ai/dsh-util-text-search": "catalog:",
-    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "typescript": "catalog:"
   },
@@ -40,6 +39,7 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-subagent",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-input-trigger"
       ]

@@ -32,7 +32,7 @@ flowchart LR
 
 ## 宿主与浏览器
 
-宿主入口负责服务注册或保留空实现，浏览器入口负责 UI 扩展与交互。带宿主服务的插件应像 side-chat 一样区分宿主、客户端和共享协议，避免在浏览器 bundle 中引入 Node.js API。
+宿主入口负责服务注册或保留空实现，浏览器入口负责 UI 扩展与交互。带宿主服务的插件应把宿主、客户端和共享协议分别放在 `src/host`、`src/client`、`src/shared`，避免在浏览器 bundle 中引入 Node.js API。
 
 React 及相关运行时由 DSH 提供。需要这些模块时保持 external，通过 ModuleLoader factory 的 require 获取；不能为绕过宿主依赖声明而打包另一份 React。
 

@@ -7,7 +7,7 @@
 | 图标 | 插件 | 功能 | 安装 |
 | --- | --- | --- | --- |
 | <img src="plugins/annotation/icon.png" width="36" height="36" alt="" /> | [批注](plugins/annotation) | 选中文字添加批注，随消息发送原文和批注 | `dsh plugin --profile web add @shellraining/dsh-annotation` |
-| <img src="plugins/side-chat/icon.png" width="36" height="36" alt="" /> | [侧边对话](plugins/side-chat) | 派生临时对话，不追加到主会话，但可修改工作区文件 | `dsh plugin --profile web add @shellraining/dsh-side-chat` |
+| <img src="plugins/side-chat/icon.png" width="36" height="36" alt="" /> | [侧边对话](plugins/side-chat) | `/side` 派生当前会话并在右侧栏打开，关闭标签即归档 | `dsh plugin --profile web add @shellraining/dsh-side-chat` |
 |  | [Streamdown](plugins/streamdown) | 助手回复流式渲染，引擎 fork 自 lobehub/streamdown | `dsh plugin --profile web add @shellraining/dsh-streamdown` |
 | <img src="plugins/session-auto-rename/icon.png" width="36" height="36" alt="" /> | [会话自动命名](plugins/session-auto-rename) | 根据对话自动命名，支持自定义标题格式和摘要语言 | `dsh plugin --profile web add @shellraining/dsh-session-auto-rename` |
 | <img src="plugins/shellraining-brand/icon.png" width="36" height="36" alt="" /> | [shellRaining 品牌](plugins/shellraining-brand) | 替换侧栏和首页的品牌标识；fork 后可替换为自己的资源 | `dsh plugin --profile web add @shellraining/dsh-brand` |
@@ -56,7 +56,7 @@ Cordis 配置 ID `acrylic-wallpaper`、`local-annotation`、`session-title-layou
 
 ## 兼容性
 
-插件按 DSH `0.2.3-alpha.2`（`@deepseek-ai/dsh-* 0.2.3-alpha.2`、`@deepseek-ai/cordis 4.2.0-alpha.1`）开发。Streamdown 和侧边对话依赖 0.2.2 新增的宿主接口，要求 DSH `>=0.2.2-rc.1 <0.3.0`，各包 `engines.dsh` 已声明。DSH 的 client 注入 API 仍在 rc 阶段，升级 DSH 后如插件报 token 缺失，等待本仓库适配即可。
+插件按 DSH `0.2.3-alpha.2`（`@deepseek-ai/dsh-* 0.2.3-alpha.2`、`@deepseek-ai/cordis 4.2.0-alpha.1`）开发。Streamdown 依赖 0.2.2 新增的宿主接口，要求 DSH `>=0.2.2-rc.1 <0.3.0`；侧边对话依赖 0.2.3 的侧栏会话标签，要求 `>=0.2.3-alpha.2 <0.3.0`。各包 `engines.dsh` 已声明。DSH 的 client 注入 API 仍在 rc 阶段，升级 DSH 后如插件报 token 缺失，等待本仓库适配即可。
 
 ## 开发
 

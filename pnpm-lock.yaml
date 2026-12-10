@@ -380,9 +380,6 @@ importers:
       '@deepseek-ai/dsh-util-text-search':
         specifier: 'catalog:'
         version: 0.2.3-alpha.2(@deepseek-ai/cordis@4.2.0-alpha.1)
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.19.2
       '@types/react':
         specifier: 'catalog:'
         version: 18.3.31
