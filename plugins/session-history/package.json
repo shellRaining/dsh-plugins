@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-session-history",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "侧栏“历史会话”页：按工作区浏览全部会话和归档状态，已归档会话无需取消归档即可只读查看。",
   "main": "./lib/index.js",
