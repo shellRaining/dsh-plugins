@@ -1,7 +1,8 @@
 // `/effort`：在当前模型公布的思考强度之间选择。
-// 本页面刚把会话切到另一个模型时（无论来自 /model 还是输入框的模型菜单），
-// 立即弹出同一个选择框，选完模型就能接着用键盘选强度。
+// 本页面刚把会话切到另一个模型时，接着让用户用键盘选强度：
+// 来自 /model 就弹出 /effort 选择框；来自输入框的模型菜单，就回到那个菜单的“思考强度”二级页。
 import { IconThinkOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { keepComposerCaret } from './caret.ts';
 import type {
   ClientContext, CommandUi, ModelDirectories, ModelDirectoryState, ModelSelection,
   PopupController, PopupSelectSpec, SelectOption, Sessions,
@@ -94,6 +95,35 @@ function watchModelSwitch(directories: ModelDirectories, sessionId: string, onSw
   });
 }
 
+/** 等 React 提交后再执行：每帧检查一次，最多等几帧。 */
+function whenReady<T>(check: () => T | null, act: (value: T) => void, frames = 10): void {
+  const value = check();
+  if (value !== null) act(value);
+  else if (frames > 0) requestAnimationFrame(() => { whenReady(check, act, frames - 1); });
+}
+
+/** 刚在输入框模型菜单里选完模型时，焦点仍停在菜单按钮上。 */
+function composerMenuTrigger(): HTMLButtonElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLButtonElement && el.matches('[aria-haspopup="menu"][data-selection-focus]')
+    && el.querySelector('[data-model-id]') !== null ? el : null;
+}
+
+/** 重新打开输入框模型菜单，进入它自带的“思考强度”二级页。 */
+function openComposerEffortPane(trigger: HTMLButtonElement): void {
+  const idle = (): HTMLButtonElement | null =>
+    document.activeElement === trigger && trigger.getAttribute('aria-expanded') === 'false' ? trigger : null;
+  whenReady(idle, () => {
+    trigger.click();
+    whenReady(() => {
+      const menuId = trigger.getAttribute('aria-controls');
+      const menu = menuId === null ? null : document.getElementById(menuId);
+      // 根页第一行是“模型”，第二行是“思考强度”。
+      return menu?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')[1] ?? null;
+    }, cell => { cell.click(); });
+  });
+}
+
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => {
     const disposeZh = ctx.locale.register(NS, 'zh', ZH);
@@ -101,6 +131,7 @@ export function apply(ctx: ClientContext): void {
     return () => { disposeEn(); disposeZh(); };
   }, `${name}: copy`);
   const t = ctx.locale.bind(NS);
+  ctx.effect(() => keepComposerCaret(document), `${name}: keep composer caret`);
 
   ctx.inject(['commandUi', 'modelDirectories', 'sessions'], (scope) => {
     const commandUi: CommandUi = scope.commandUi;
@@ -147,7 +178,11 @@ export function apply(ctx: ClientContext): void {
         clearTimeout(timer);
         // /model 的选择框在 onSelect 返回后的微任务里才关闭并把焦点还给输入框，
         // 推迟到下一个任务再打开，避免被它当成同一次选择收尾。
-        timer = setTimeout(() => { openPicker(sessionId); }, 0);
+        timer = setTimeout(() => {
+          const trigger = composerMenuTrigger();
+          if (trigger === null) openPicker(sessionId);
+          else openComposerEffortPane(trigger);
+        }, 0);
       });
       return () => { clearTimeout(timer); stop(); };
     }), `${name}: ask after model switch`);

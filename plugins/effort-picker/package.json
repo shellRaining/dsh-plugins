@@ -2,7 +2,7 @@
   "name": "@shellraining/dsh-effort-picker",
   "version": "0.1.1",
   "type": "module",
-  "description": "用 /effort 选择思考强度，切换模型后立即弹出强度选择，全程键盘操作",
+  "description": "用 /effort 选择思考强度，切换模型后立即弹出强度选择，全程键盘操作；修正选择框关闭后光标跳到开头的问题",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
