@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-chat-find",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "像浏览器的 Ctrl+F 一样在当前会话里查找：高亮全部命中、显示计数、逐条跳转，收起的步骤和思考过程也能搜到并自动展开。",
   "main": "./lib/index.js",
