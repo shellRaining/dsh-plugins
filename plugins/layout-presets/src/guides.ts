@@ -23,6 +23,11 @@ export function createGuides() {
   style.textContent = `
     [data-layout-presets-dragging] { cursor:col-resize; user-select:none; transition:none !important; }
     [data-layout-presets-dragging] > [data-side="rightbar"] { cursor:col-resize; }
+    /* 宿主只让网格轨道缓动，右栏面板宽度会立即跳到终点；开合动画期间让两者走同一条曲线。 */
+    @media (prefers-reduced-motion: no-preference) {
+      [data-animating]:not([data-rightbar-instant]) > [data-rightbar-col] [data-sidebar-right-panel="push"] {
+        transition:--dsh-sidebar-right-panel-width var(--ds-transition-duration-slow) var(--ds-ease-in-out); }
+    }
     [data-layout-guides] { position:fixed; inset:0; z-index:100; pointer-events:none;
       font:var(--dsw-font-xxs-12, 12px/1.5 sans-serif); color:var(--dsw-alias-label-secondary); }
     [data-layout-guides][hidden], [data-layout-guides] [hidden] { display:none; }

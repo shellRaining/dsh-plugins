@@ -47,7 +47,6 @@ function install(layout: unknown): () => void {
   let frame: HTMLElement | null = null;
   let raf = 0;
   let off: (() => void) | undefined;
-  let lastRequest = '';
   // 本插件最近一次写给宿主的宽度。右栏关闭时量不到实际宽度，只能据此判断是否需要重写。
   let applied: number | null = null;
   let settle = 0;
@@ -57,22 +56,33 @@ function install(layout: unknown): () => void {
   const capture = { capture: true, signal: events.signal };
 
   function save(next: number): void {
-    lastRequest = '';
     ratio = next;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(ratio)); } catch { /* 内存模式。 */ }
   }
-  function schedule(): void {
-    if (!disposed && !raf) raf = requestAnimationFrame(sync);
+  function tick(): void {
+    raf = 0;
+    if (drag) updateDrag();
+    else sync();
   }
-  function setWidth(width: number): void {
-    try { bridge?.setWidth(width); applied = width; } catch (error) {
+  function schedule(): void {
+    if (!disposed && !raf) raf = requestAnimationFrame(tick);
+  }
+  // 右栏打开时传入框架宽度，先同步宿主的视口测量；关闭时和拖动中不需要。
+  function setWidth(width: number, viewport = 0): void {
+    try {
+      if (viewport > 0) bridge?.setViewport(viewport);
+      bridge?.setWidth(width);
+      applied = width;
+    } catch (error) {
       console.warn('[layout-presets] Width API failed; plugin disabled.', error);
       cleanup();
     }
   }
-  const resize = new ResizeObserver(schedule);
-  const mutations = new MutationObserver(schedule);
-  const discovery = new MutationObserver(() => { if (!frame?.isConnected) schedule(); });
+  // 两个观察器都在本帧绘制前回调；就地写入，宿主在同一帧按新宽度布局，不会先画出旧宽度。
+  // store 通知时 DOM 尚未更新，只作为下一帧的兜底。
+  const resize = new ResizeObserver(() => { sync(); });
+  const mutations = new MutationObserver(() => { sync(); });
+  const discovery = new MutationObserver(() => { if (!frame?.isConnected) sync(); });
 
   function releaseDrag(): void {
     const finished = drag;
@@ -107,11 +117,8 @@ function install(layout: unknown): () => void {
     const next = current.snapped ?? raw / geometry.available;
     const width = desiredWidth(geometry, next);
     if (width === null) return null;
-    const request = `drag:${geometry.viewport}:${geometry.available}:${width}`;
-    if (request !== lastRequest) {
-      lastRequest = request;
-      setWidth(width);
-    }
+    // 宿主写入相同值时不会通知订阅者，逐帧调用不会形成循环。
+    if (Math.abs(width - geometry.preferred) >= 0.5) setWidth(width);
     return current.snapped ?? width / geometry.available;
   }
 
@@ -132,7 +139,6 @@ function install(layout: unknown): () => void {
   }
 
   function sync(): void {
-    raf = 0;
     if (disposed) return;
     const nextFrame = findFrame();
     if (nextFrame !== frame) {
@@ -149,26 +155,24 @@ function install(layout: unknown): () => void {
     }
     clearTimeout(settle);
     settle = 0;
-    if (drag) { updateDrag(); return; }
+    if (drag) { schedule(); return; }
     const geometry = frame && measure(frame);
     if (!geometry) {
       if (closedWidth() !== null) settle = setTimeout(writeClosed, CLOSED_SETTLE_MS);
       return;
     }
-    if (geometry.frame.hasAttribute('data-dragging') || geometry.frame.hasAttribute('data-animating')) return;
+    // 宿主自己的右栏拖动未被接管时不抢写；拖动左栏时继续按比例跟随。
+    if (geometry.handle.hasAttribute('data-dragging')) return;
     const width = desiredWidth(geometry, ratio);
-    if (width === null || Math.abs(width - geometry.right) < 1) { lastRequest = ''; return; }
-    const request = `${geometry.viewport}:${geometry.available}:${width}`;
-    if (request === lastRequest) return;
-    lastRequest = request;
-    setWidth(width);
+    if (width === null || Math.abs(width - geometry.preferred) < 1) return;
+    setWidth(width, geometry.frame.getBoundingClientRect().width);
   }
 
   function onDoubleClick(event: MouseEvent): void {
     if (!rightHandle(event.target, frame)) return;
     releaseDrag();
     save(0.5);
-    schedule();
+    sync();
   }
   function onDown(event: PointerEvent): void {
     if (event.button !== 0 || !event.isPrimary || drag || !frame) return;
@@ -181,7 +185,6 @@ function install(layout: unknown): () => void {
     try { handle.setPointerCapture(event.pointerId); } catch { return; }
     event.preventDefault();
     event.stopImmediatePropagation();
-    lastRequest = '';
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX,
       startWidth: geometry.right, scale, moved: false, snapped: null, frame, handle };
     frame.setAttribute('data-layout-presets-dragging', '');
@@ -207,10 +210,9 @@ function install(layout: unknown): () => void {
       if (!disposed && next !== null) save(next);
     }
     releaseDrag();
-    lastRequest = '';
     schedule();
   }
-  function cancelDrag(): void { releaseDrag(); lastRequest = ''; schedule(); }
+  function cancelDrag(): void { releaseDrag(); schedule(); }
   function onKey(event: KeyboardEvent): void {
     if (!drag || event.key !== 'Escape') return;
     event.preventDefault();
@@ -220,7 +222,6 @@ function install(layout: unknown): () => void {
   function onStorage(event: StorageEvent): void {
     if (event.key !== STORAGE_KEY && event.key !== null) return;
     releaseDrag();
-    lastRequest = '';
     ratio = loadRatio();
     schedule();
   }
@@ -250,7 +251,7 @@ function install(layout: unknown): () => void {
     window.addEventListener('resize', cancelDrag, { signal: events.signal });
     window.addEventListener('storage', onStorage, { signal: events.signal });
     discovery.observe(document.body, { childList: true, subtree: true });
-    schedule();
+    sync();
   } catch (error) {
     console.warn('[layout-presets] Initialization failed; plugin disabled.', error);
     cleanup();
