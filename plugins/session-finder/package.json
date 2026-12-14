@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-session-finder",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "快捷键唤起的会话搜索：凭标题、时间、工作区和对话内容找到任意 DSH 会话，中文可按任意片段搜索。",
   "main": "./lib/index.js",
@@ -27,7 +27,7 @@
   },
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.3-alpha.2 <0.3.0"
+    "dsh": ">=0.2.3-alpha.2 <0.4.0"
   },
   "peerDependencies": {
     "@deepseek-ai/schemastery": "catalog:peers"

@@ -5,7 +5,7 @@
 // indexed once whichever input delivers it first.
 import type { FragmentSource, IndexState, IndexStatus } from '../shared/protocol.ts';
 import type { CachedSession, SessionCache } from './cache.ts';
-import { Corpus, indexFragment, newDoc, sourcesKey, type SessionDoc } from './corpus.ts';
+import { Corpus, indexFragment, joinsParent, newDoc, sourcesKey, type SessionDoc } from './corpus.ts';
 import type { LiveSession, LogEvent, Logger, PersistenceSnapshot, SessionHeader, SessionPersistence } from './types.ts';
 
 const READ_CHUNK = 1000;
@@ -114,7 +114,7 @@ export class Indexer {
     if (this.abort.signal.aborted || (session.header.cwd ?? '') === '') return;
     const sources = this.options.sources();
     const set = new Set(sources);
-    if (session.header.origin === 'subagent' && !set.has('subagent')) return;
+    if (joinsParent(session.header) && !set.has('subagent')) return;
     const doc = this.options.corpus.docs.get(session.id);
     if (doc !== undefined && doc.sourcesKey === sourcesKey(sources) && event.seq === doc.watermark) {
       this.options.corpus.ingest(doc, [event], session.inheritedEventCount, set);
@@ -155,7 +155,7 @@ export class Indexer {
     }
     const listed = new Set(snapshots.map(snapshot => snapshot.header.id));
     const visible = snapshots.filter(snapshot => (snapshot.header.cwd ?? '') !== ''
-      && (set.has('subagent') || snapshot.header.origin !== 'subagent'));
+      && (set.has('subagent') || !joinsParent(snapshot.header)));
     const visibleIds = new Set(visible.map(snapshot => snapshot.header.id));
     for (const id of [...corpus.docs.keys()]) {
       if (visibleIds.has(id)) continue;
@@ -190,7 +190,10 @@ export class Indexer {
     let doc = corpus.docs.get(header.id);
     if (doc === undefined) {
       const cached = await cache?.load(header.id);
-      doc = cached !== undefined && cached.sourcesKey === key ? fromCache(cached) : newDoc(header, key);
+      // A cache written before side conversations joined their parent classifies them as listed; re-read those.
+      doc = cached !== undefined && cached.sourcesKey === key && cached.subagent === joinsParent(header)
+        ? fromCache(cached)
+        : newDoc(header, key);
       corpus.put(doc);
     } else if (doc.sourcesKey !== key) {
       corpus.reset(doc, key);

@@ -1,6 +1,6 @@
 // The slice of DSH Host services this plugin uses, checked against the
-// 0.2.3-alpha.2 sources. Kept structural so the bundle imports no Harness
-// package at runtime; when DSH changes one of these, adjust it here.
+// 0.2.3-alpha.2 and 0.3.0-rc.1 sources. Kept structural so the bundle imports
+// no Harness package at runtime; when DSH changes one of these, adjust it here.
 
 export interface SessionHeader {
   readonly id: string;
@@ -8,7 +8,8 @@ export interface SessionHeader {
   readonly cwd?: string;
   readonly parentSession?: string;
   readonly isSeeded: boolean;
-  readonly origin?: 'subagent';
+  /** `side` (a side conversation) exists since DSH 0.2.3-alpha.3 and `rewind` since 0.3.0-alpha.1. */
+  readonly origin?: 'subagent' | 'side' | 'rewind';
 }
 
 /** One raw Session log event; `data` is read defensively by the extractor. */

@@ -34,6 +34,15 @@ export function sourcesKey(sources: readonly FragmentSource[]): string {
   return [...sources].sort().join(',');
 }
 
+/**
+ * Whether a Session's text joins the Session it came from instead of being
+ * listed: subagent children and side conversations, the two origins the DSH
+ * Session list hides.
+ */
+export function joinsParent(header: SessionHeader): boolean {
+  return header.origin === 'subagent' || header.origin === 'side';
+}
+
 export function indexFragment(fragment: Fragment): IndexedFragment {
   return { ...fragment, folded: fold(fragment.text) };
 }
@@ -44,7 +53,7 @@ export function newDoc(header: SessionHeader, key: string): SessionDoc {
     cwd: header.cwd ?? '',
     createdAt: header.createdAt,
     parent: header.parentSession ?? null,
-    subagent: header.origin === 'subagent',
+    subagent: joinsParent(header),
     sourcesKey: key,
     revision: null,
     watermark: 0,

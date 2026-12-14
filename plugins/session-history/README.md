@@ -52,12 +52,12 @@ pnpm --filter @shellraining/dsh-session-history build
 
 ## 实现与兼容性
 
-依据 DSH `0.2.3-alpha.2` 的源码实现，宿主接口集中在 [src/client/host.ts](src/client/host.ts)：
+依据 DSH `0.2.3-alpha.2` 的源码实现，并按 `0.3.0-rc.1` 核对过，宿主接口集中在 [src/client/host.ts](src/client/host.ts)：
 
 | 依赖 | 用途 |
 | --- | --- |
 | `sidebar.panellist` 与 `main` slot | 侧栏入口和主面板，两者用同一个 id `session-history`。 |
-| `ctx.sessions.list`、`ctx.workspaces.list` | 会话摘要、工作区成员、置顶和归档集合。隐藏子代理会话和空白会话，与侧栏一致。 |
+| `ctx.sessions.list`、`ctx.workspaces.list` | 会话摘要、工作区成员、置顶和归档集合。隐藏子代理会话、侧边对话（DSH 0.2.3-alpha.3 起来源为 `side` 的会话）和空白会话，与侧栏一致。 |
 | `ctx.resources` 与 `useResource` | 会话记录作为 `dsh-resource://sessionhistory/session/<id>` 资源：有人订阅时以 `conversation` facet 保留会话，最后一个订阅者离开时释放。 |
 | `conversation.content` Factory | 在主面板的 session 作用域子 slot 里渲染嵌入式会话，只显示聊天视图，做法与宿主右栏的子会话标签页相同。 |
 | `conversation.composer` chain | 已归档会话的输入框接管，优先级 -20。已归档会话只会出现在本页预览里，不影响主视图。 |

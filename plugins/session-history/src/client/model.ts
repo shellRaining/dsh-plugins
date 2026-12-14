@@ -60,9 +60,9 @@ export function workspaceTitle(title: string, defaultName: string): string {
   return title === DEFAULT_WORKSPACE_TITLE ? defaultName : title;
 }
 
-/** 侧栏同样隐藏子代理会话和未发送过消息的空白会话。 */
+/** 侧栏同样隐藏子代理会话、侧边对话（来源为 `side`）和未发送过消息的空白会话。 */
 function listed(summary: SessionSummary | undefined): summary is SessionSummary {
-  return summary !== undefined && !summary.blank && summary.origin !== 'subagent';
+  return summary !== undefined && !summary.blank && summary.origin !== 'subagent' && summary.origin !== 'side';
 }
 
 function byRecency(sessions: SessionListState): (a: string, b: string) => number {

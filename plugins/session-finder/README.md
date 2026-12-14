@@ -113,11 +113,12 @@ pnpm --filter @shellraining/dsh-session-finder build
 
 ## 实现与兼容性
 
-依据 DSH `0.2.3-alpha.2` 的源码实现。宿主接口集中在 [src/host/types.ts](src/host/types.ts)，浏览器接口在 [src/client/host.ts](src/client/host.ts)：
+依据 DSH `0.2.3-alpha.2` 的源码实现，并对照 `0.3.0-rc.1` 核对过。宿主接口集中在 [src/host/types.ts](src/host/types.ts)，浏览器接口在 [src/client/host.ts](src/client/host.ts)：
 
 | 依赖 | 用途 |
 | --- | --- |
 | `ctx.sessionPersistence` 的 `list()`、`open(id, 'read')` | 列出会话和变更标记，按偏移量增量读取日志，不占用写所有权 |
+| 会话头的 `origin` | `subagent` 和 `side`（侧边对话，DSH 0.2.3-alpha.3 起）不单独列出，文本归到发起它们的会话 |
 | `session/event` 事件 | 本进程里正在进行的会话，新消息几秒内进索引 |
 | `ctx.workspaceRegistry`（可选） | 会话所属工作区的显示名 |
 | `ctx.webServer.register` | `/api/session-finder/` 下的只读资源，沿用 DSH 默认的登录校验 |

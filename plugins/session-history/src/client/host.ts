@@ -1,4 +1,4 @@
-// DSH 客户端里本插件用到的最小接口，按 0.2.3-alpha.2 的源码核对。
+// DSH 客户端里本插件用到的最小接口，按 0.2.3-alpha.2 与 0.3.0-rc.1 的源码核对。
 // 只描述结构，不导入宿主内部包；上游改动时先在这里对照。
 import type { ComponentType, ReactNode } from 'react';
 
@@ -30,7 +30,8 @@ export interface SessionSummary {
   readonly title?: string;
   readonly displayTitle: string;
   readonly cwd?: string;
-  readonly origin?: 'subagent';
+  /** 持久来源：`subagent`；0.2.3-alpha.3 起还有侧边对话 `side`，0.3.0-alpha.1 起还有 `rewind`。 */
+  readonly origin?: string;
   readonly running: boolean;
   readonly blank: boolean;
   readonly updatedAt: number;
