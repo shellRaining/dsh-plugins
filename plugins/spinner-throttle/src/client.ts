@@ -29,16 +29,16 @@ function originOf(animation: CSSAnimation, now: number): number {
 }
 
 /**
- * ui spinners turn an SVG group and change the arc's stroke-dasharray with
- * CSS animations that update every display frame, about a third of a core on
- * a 120 Hz screen for two 14 px icons in a long conversation. Each spinner
- * keeps its look: both animations are paused and stepped FPS times a second
- * from one shared timer, so every spinner updates in the same frame. Moving
- * the turn to a `rotate` animation on the svg box saved nothing in Chrome.
+ * ui spinners run CSS animations that update every display frame, about a
+ * third of a core on a 120 Hz screen for two 14 px icons in a long
+ * conversation. Each spinner keeps its look: its animations are paused and
+ * stepped FPS times a second from one shared timer, so every spinner updates
+ * in the same frame. Moving the turn to a `rotate` animation on the svg box
+ * saved nothing in Chrome, so transform animations are stepped the same way.
  */
 function install(): () => void {
   if (typeof CSSAnimation === 'undefined') return () => {};
-  const spinners = new Map<SVGSVGElement, Stepped[]>();
+  const spinners = new Map<Element, Stepped[]>();
   let timer = 0;
   let frame = 0;
 
@@ -66,11 +66,11 @@ function install(): () => void {
   const tick = () => {
     frame = 0;
     const now = timelineNow();
-    for (const [svg, stepped] of spinners) {
-      if (!svg.isConnected || stepped.some(({ animation }) => animation.playState === 'idle')) {
-        // Unmounted, or a host animation was replaced or turned off (reduced motion): hand back the rest.
+    for (const [spinner, stepped] of spinners) {
+      if (!spinner.isConnected || stepped.some(({ animation }) => animation.playState === 'idle')) {
+        // Unmounted, or a host animation was replaced, restarted or turned off (reduced motion): hand back the rest.
         release(stepped);
-        spinners.delete(svg);
+        spinners.delete(spinner);
         continue;
       }
       step(stepped, now);
@@ -85,40 +85,40 @@ function install(): () => void {
     }, 1000 / FPS - TIMER_SLACK_MS);
   };
 
-  const take = (svg: SVGSVGElement) => {
+  const take = (spinner: Element) => {
     const now = timelineNow();
-    const animations = svg.getAnimations({ subtree: true }).filter((animation): animation is CSSAnimation =>
+    const animations = spinner.getAnimations({ subtree: true }).filter((animation): animation is CSSAnimation =>
       animation instanceof CSSAnimation && animation.playState !== 'idle' && isSpinnerAnimation(animation.animationName));
     if (animations.length === 0) return;
-    const known = new Map((spinners.get(svg) ?? []).map((entry) => [entry.animation, entry.origin]));
+    const known = new Map((spinners.get(spinner) ?? []).map((entry) => [entry.animation, entry.origin]));
     const stepped = animations.map((animation) => ({ animation, origin: known.get(animation) ?? originOf(animation, now) }));
-    spinners.set(svg, stepped);
+    spinners.set(spinner, stepped);
     try {
       step(stepped, now);
     } catch (error) {
       // An unexpected animation shape: leave this spinner to the host.
       release(stepped);
-      spinners.delete(svg);
+      spinners.delete(spinner);
       console.warn(`[${name}] left a spinner to the host`, error);
       return;
     }
     schedule();
   };
 
-  // Bubble phase on document: runs after the svg's own listener has reset the phase.
+  // Bubble phase on document: runs after the spinner's own listener has set the phase.
   const onStart = (event: AnimationEvent) => {
     if (!isSpinnerAnimation(event.animationName) || !(event.target instanceof Element)) return;
-    const svg = event.target.closest(SPINNER);
-    if (svg instanceof SVGSVGElement) take(svg);
+    const spinner = event.target.closest(SPINNER);
+    if (spinner !== null) take(spinner);
   };
   document.addEventListener('animationstart', onStart);
-  for (const svg of document.querySelectorAll(SPINNER)) if (svg instanceof SVGSVGElement) take(svg);
+  for (const spinner of document.querySelectorAll(SPINNER)) take(spinner);
 
   return () => {
     document.removeEventListener('animationstart', onStart);
     window.clearTimeout(timer);
     cancelAnimationFrame(frame);
-    for (const [svg, stepped] of spinners) if (svg.isConnected) release(stepped);
+    for (const [spinner, stepped] of spinners) if (spinner.isConnected) release(stepped);
     spinners.clear();
   };
 }
