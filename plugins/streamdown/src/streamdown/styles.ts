@@ -3,9 +3,10 @@ export const STREAM_FADE_DURATION = 180;
 export const STREAMDOWN_ANIMATED_CLASS = 'streamdown-animated';
 
 // Fork: upstream renders this sheet as a React 19 `<style href precedence>`
-// element inside the root. React 18 cannot hoist it, and a leading <style>
-// child would also break `:first-child` margin rules of the host typography,
-// so the consumer installs the sheet once in <head> instead.
+// element inside the root. React 18 (DSH 0.2) renders it in place as the
+// root's first child, which breaks `:first-child` margin rules of the host
+// typography, so the consumer installs the sheet once in <head> instead; that
+// works the same under React 19 (DSH 0.3).
 // Fork: reduced motion also disables the per-char fade, not only the block fade.
 export const STREAMDOWN_CSS = `
 @keyframes streamdown-fade-in {

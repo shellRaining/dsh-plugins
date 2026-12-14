@@ -1,7 +1,7 @@
 import { createDisclosureMotion } from './disclosureMotion.ts';
 import {
   ASSISTANT_BODY, boundsOf, CALL, COLUMN, flowRowOf, foldRoomOf, followingTail, GROUP_TITLE, HOST_MOTION, intersects, isEmptyRow,
-  KEYED, keyOf, MARKDOWN_ROOT, NODE_SLOT, ROW, ROW_PARENT, scrollerOf, SUBCALLS, TAIL_SLOT, TOOL_ROW, TRAILING,
+  KEYED, keyOf, MARKDOWN_ROOT, NODE_SLOT, ROW, ROW_PARENT, scrollerOf, SUBCALLS, TAIL_ITEM, TAIL_SLOT, TOOL_ROW, TRAILING,
 } from './flowDom.ts';
 import { type Box, fadeFrames, lateFadeFrames, measure, MOTION_MS, Motions, px, slideFrames, translateY } from './motion.ts';
 
@@ -19,7 +19,7 @@ const TOOL_STATE_MS = 160;
 const AFTER_ROWS = 4;
 /** The reader's own messages: ui-chat lands them with its input scroll. */
 const OWN_KINDS = new Set(['user', 'steering']);
-const WATCHED = `${ROW_PARENT}, ${CALL}, ${NODE_SLOT}, ${TAIL_SLOT}, .${ASSISTANT_BODY}`;
+const WATCHED = `${ROW_PARENT}, ${CALL}, ${NODE_SLOT}, ${TAIL_SLOT}, ${TAIL_ITEM}, .${ASSISTANT_BODY}`;
 
 interface ColumnState {
   /** Rows already shown; a remount or a regrouping under a known key never replays. */
@@ -405,7 +405,7 @@ export function installBlockMotion(): () => void {
         if (row !== null && row.hasAttribute('data-chat-flow-kind') && !replaced.has(parent) &&
           [...parent.children].every((child) => added.has(child))) list.push({ element: row, source: 'filled' });
       } else if (parent.classList.contains(ASSISTANT_BODY) || !replaced.has(parent)) {
-        // New blocks of an assistant body, or turn-tail content that just filled an empty slot.
+        // New blocks of an assistant body, or turn-tail content that just filled an empty slot or entry.
         const fills = parent.classList.contains(ASSISTANT_BODY) || [...parent.children].every((child) => added.has(child));
         for (const node of nodes) {
           if (fills && node.isConnected && !node.classList.contains(MARKDOWN_ROOT)) list.push({ element: node, source: 'block' });

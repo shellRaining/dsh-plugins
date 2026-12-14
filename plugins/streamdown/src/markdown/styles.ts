@@ -2,6 +2,8 @@
  * Visual parity with the host Markdown sheet: ui-primitives
  * `MarkdownText.module.css` 0.2.3-alpha.2 (MIT, Copyright (c) 2026 DeepSeek),
  * body and compact variants, with the CSS-module classes renamed to `dsh-sd-*`.
+ * The wide-table scroll defaults follow 0.3.0-rc.1, which moved them into
+ * `:where()` so the assistant body rules in chat/styles.ts override them.
  * Inline code stays `display: inline` with cloned box decoration (plugin
  * change) so streamed characters wrap and fade inside the chip.
  * Re-diff this block against the host sheet on every DSH upgrade.
@@ -103,10 +105,10 @@ export const MARKDOWN_CSS = `
 .dsh-sd-md .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
 .dsh-sd-md input[type='checkbox'] { margin: 0 8px 0 0; accent-color: var(--dsw-alias-label-secondary); }
 .dsh-sd-table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
-.dsh-sd-table-scroll.md-table-wide:focus-visible { overflow-x: scroll; padding-bottom: 0; }
+.dsh-sd-table-scroll:where(.md-table-wide:focus-visible) { overflow-x: scroll; }
 @media (hover: hover) {
-  .dsh-sd-table-scroll.md-table-wide { overflow-x: hidden; padding-bottom: var(--dsh-scrollbar-width, 5px); }
-  .dsh-sd-table-scroll.md-table-wide:hover { overflow-x: scroll; padding-bottom: 0; }
+  .dsh-sd-table-scroll:where(.md-table-wide:not(:hover, :focus-visible)) { overflow-x: hidden; padding-bottom: var(--dsh-scrollbar-width, 5px); }
+  .dsh-sd-table-scroll:where(.md-table-wide:hover) { overflow-x: scroll; }
 }
 .dsh-sd-table-scroll:focus-visible {
   outline: none;
@@ -236,7 +238,6 @@ export const MARKDOWN_CSS = `
   margin: 4px 0;
   padding-left: 0;
 }
-.dsh-sd-md.dsh-sd-md-compact .dsh-sd-table-scroll > table { z-index: auto; }
 .dsh-sd-md-compact :is(th, td) { padding: 4px 8px; font: inherit; }
 .dsh-sd-md-compact th { font-weight: 600; }
 .dsh-sd-md-compact .katex { font-size: 1em; }

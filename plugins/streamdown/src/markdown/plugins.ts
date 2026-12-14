@@ -2,31 +2,74 @@ import { classifyFileType } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { Element, ElementContent, Root as HastRoot } from 'hast';
 import type { Nodes, Root } from 'mdast';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
-import { mathFromMarkdown } from 'mdast-util-math';
 import { gfm } from 'micromark-extension-gfm';
 import type { Token } from 'micromark-util-types';
-import { math } from 'micromark-extension-math';
 import type { Processor } from 'unified';
+import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
 
 import { cjkFriendlyStrong } from './syntax/cjkFriendlyStrong.ts';
-import { mathCompatibility } from './syntax/mathCompatibility.ts';
+import { math, mathFromMarkdown, type MathOptions } from './syntax/math.ts';
 
 /**
- * The host's settled grammar (`parseGfmWithMath` in ui-primitives): GFM with
- * literal single tildes, CJK friendly strong emphasis, TeX delimiters, math,
- * and literal Windows path destinations, plus the local image recovery pass.
- * Streaming and settled renders share it, so a block never changes structure
- * when its message finishes.
+ * The host's settled grammar (`parseGfmWithMath` in ui-primitives 0.3.0-rc.1):
+ * GFM with literal single tildes, CJK friendly strong emphasis, TeX math, and
+ * literal Windows path destinations, plus the local image recovery pass.
+ * Settled blocks use it unchanged. The open streaming tail passes
+ * `{ tail: true }`, which only relaxes the math grammar (see syntax/math.ts),
+ * so a block keeps its structure when it settles unless its TeX does not parse.
  */
-export function remarkDshSyntax(this: Processor): (tree: Root, file: VFile) => void {
+export function remarkDshSyntax(this: Processor, options: MathOptions = {}): (tree: Root, file: VFile) => void {
   const data = this.data();
+  const syntax = (data.micromarkExtensions ??= []);
+  const compilers = (data.fromMarkdownExtensions ??= []);
   // GFM strikethrough requires `~~`; a single `~` stays literal, as in ranges such as `10~20`.
-  (data.micromarkExtensions ??= []).push(gfm({ singleTilde: false }), cjkFriendlyStrong(), mathCompatibility(), math());
-  (data.fromMarkdownExtensions ??= []).push(gfmFromMarkdown(), mathFromMarkdown(), windowsPathDestinations());
+  syntax.push(gfm({ singleTilde: false }), cjkFriendlyStrong());
+  compilers.push(gfmFromMarkdown());
+  // The math grammar reads ahead in the source of its parse, so each parse fills these two slots.
+  const mathSyntax = syntax.push({}) - 1;
+  const mathCompiler = compilers.push({}) - 1;
+  compilers.push(windowsPathDestinations());
+  const parse = this.parser;
+  if (parse === undefined) throw new Error('remarkDshSyntax must follow remark-parse');
+  this.parser = (document, file) => {
+    syntax[mathSyntax] = math(document, options);
+    compilers[mathCompiler] = mathFromMarkdown();
+    return parse(document, file);
+  };
   return (tree, file) => {
     recoverLocalImages(tree, String(file.value));
+    mathToHast(tree);
   };
+}
+
+/**
+ * Give formulas the hast shape mdast-util-math produced, which the components
+ * and the stream animation read: display math as `pre > code.math-display`,
+ * inline math as `code.math-inline`, both holding the TeX source.
+ */
+function mathToHast(tree: Root): void {
+  visit(tree, (node) => {
+    if (node.type === 'math') {
+      node.data = {
+        ...node.data,
+        hName: 'pre',
+        hChildren: [{
+          type: 'element',
+          tagName: 'code',
+          properties: { className: ['language-math', 'math-display'] },
+          children: [{ type: 'text', value: node.value }],
+        }],
+      };
+    } else if (node.type === 'inlineMath') {
+      node.data = {
+        ...node.data,
+        hName: 'code',
+        hProperties: { className: ['language-math', 'math-inline'] },
+        hChildren: [{ type: 'text', value: node.value }],
+      };
+    }
+  });
 }
 
 /**

@@ -2,7 +2,7 @@
 
 来源是 [lobehub/streamdown](https://github.com/lobehub/streamdown) v1.4.4（commit `5aaa290`），MIT 许可，原许可证见同目录的 [LICENSE](LICENSE)。v1.4.5 只在 `package.json` 声明了 `sideEffects: false`，源码与 v1.4.4 相同。
 
-上游要求 React 19，DSH 前端用的是 React 18.3。这里保留上游的平滑出字算法、块切分、逐字出生时间和 `StreamTail` 渲染，只做下面这些改动：
+上游要求 React 19。fork 时 DSH 前端用的是 React 18.3，0.3 起改为 React 19，所以这里不用 React 19 专有的 API，两个版本跑同一份代码。这里保留上游的平滑出字算法、块切分、逐字出生时间和 `StreamTail` 渲染，只做下面这些改动：
 
 - 删除 profiler。它在渲染路径上调用 React 19 才有的 `use()`，还会给每个块包一层 `Profiler`。
 - 样式不再以 React 19 的 `<style href precedence>` 渲染在根节点里，改为导出 `STREAMDOWN_CSS`，由使用方装进 `<head>`。根节点的第一个子元素因此始终是正文块，宿主排版里的 `:first-child` 规则照常生效。开启「减少动态效果」时，逐字淡入和整块淡入都关闭。
@@ -16,6 +16,8 @@
 - 「减少动态效果」同时跳过平滑延迟和动画 AST 处理，页面隐藏时同步内容并停止缓冲调度；偏好监听和调度任务随组件卸载清理。首次挂载已有文本不播放入场动画。
 - 非追加式文本替换重置动画记录；块 memo 比较完整渲染选项，避免设置改变后继续使用旧解析结果。
 - 不再依赖 react-markdown。上游只从它取 `defaultUrlTransform` 和 `Options` 类型，而它的 React peer 会给工作区再装一份 React；这两项改由 `options.ts` 提供，行为与 react-markdown 10.1 相同。
-- 按仓库的 strict TypeScript 配置（`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`）和 React 18 类型补齐类型。
+- 新增 `tailRemarkPlugins`：正在流式输出的尾块改用这组 remark 插件，其余块仍用 `remarkPlugins`。DSH 用它让尾块里没写完的公式保持为公式。
+- 新增 `blockEnd`：切块时在每个块的开头调用它，把返回位置之前的 marked token 合成一块，空行或列表、标题行不再切开这类结构。DSH 用它保持行间公式完整；平滑缓冲统计已完成前缀时也按同样的规则切块。
+- 按仓库的 strict TypeScript 配置（`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`）和宿主的 React 类型补齐类型。
 
 同步上游时逐个文件对照 diff，保留以上改动。

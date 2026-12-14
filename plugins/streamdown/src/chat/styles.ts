@@ -2,7 +2,9 @@
  * Layout of the official assistant message and reasoning row, ported from
  * ui-chat 0.2.3-alpha.2 `AssistantMarkdown.module.css` and
  * `ReasoningRow.module.css` (MIT, Copyright (c) 2026 DeepSeek) with the
- * CSS-module classes renamed to `dsh-sd-*`. Re-diff on every DSH upgrade.
+ * CSS-module classes renamed to `dsh-sd-*`; the wide-table rules follow
+ * 0.3.0-rc.1, which dropped the transcript breakout and its query container.
+ * Re-diff on every DSH upgrade.
  */
 export const CHAT_CSS = `
 .dsh-sd-root {
@@ -14,16 +16,10 @@ export const CHAT_CSS = `
 }
 .dsh-sd-body { --dsh-assistant-block-gap: 16px; flex-direction: column; gap: var(--dsh-assistant-block-gap); display: flex; }
 [data-chat-group-part="reasoning"] .dsh-sd-body { --dsh-assistant-block-gap: 4px; }
-.dsh-sd-body .md-table-wide {
-  --dsh-table-spare: max(0px, calc((100cqw - var(--dsh-chat-content-width)) / 2));
-  --dsh-table-lead: calc(var(--dsh-table-spare) + min(var(--dsh-chat-content-width), 100cqw) - 100%);
-  box-sizing: border-box;
-  width: calc(100% + var(--dsh-table-lead) + var(--dsh-table-spare));
-  max-width: none;
-  margin-left: calc(-1 * var(--dsh-table-lead));
-  padding-left: var(--dsh-table-lead);
-}
-.dsh-sd-body .md-table-wide > table { z-index: 1; position: relative; }
+/* Replies keep wide tables in the column with native scrolling and no hover reveal padding. */
+.dsh-sd-body > :where(:not(.dsh-sd-reasoning)) .md-table-wide { overflow-x: auto; padding-bottom: 0; }
+.dsh-sd-body > :where(:not(.dsh-sd-reasoning)) .md-table-wide > table { width: auto; max-width: none; }
+.dsh-sd-body > :where(:not(.dsh-sd-reasoning)) .md-table-wide > table th:last-child { padding-right: 0; }
 .dsh-sd-body > [data-turn-process-inline][hidden],
 .dsh-sd-body > .dsh-sd-reasoning:empty { margin-bottom: calc(-1 * var(--dsh-assistant-block-gap)); }
 .dsh-sd-stopped {

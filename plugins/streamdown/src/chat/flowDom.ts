@@ -1,5 +1,5 @@
 /**
- * ui-chat and ui-tool DOM anchors (DSH 0.2.2-rc.1) that block motion reads.
+ * ui-chat and ui-tool DOM anchors (DSH 0.2.2-rc.1, rechecked against 0.3.0-rc.1) that block motion reads.
  * Only semantic data-* attributes and the plugin's own classes; re-check them
  * on every DSH upgrade. A missing anchor only disables the matching motion.
  */
@@ -18,6 +18,11 @@ export const SUBCALLS = '[data-subcalls]';
 export const NODE_SLOT = '[data-slot="conversation.chat.node"]';
 /** Turn-end feature content such as action cards, plans, and deliverables. */
 export const TAIL_SLOT = '[data-slot="conversation.chat.turnTail"]';
+/**
+ * One turn-tail entry's row root (`display: contents`). DSH 0.2.3-alpha.3 and
+ * later render each list entry inside one, so content that fills an entry lands there.
+ */
+export const TAIL_ITEM = `${TAIL_SLOT} > [data-slot-item]`;
 /** The plugin's assistant body (src/chat) and Markdown root (src/markdown). */
 export const ASSISTANT_BODY = 'dsh-sd-body';
 export const MARKDOWN_ROOT = 'dsh-sd-md';

@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, use
 import type { RemendOptions } from 'remend';
 import type { Pluggable, PluggableList } from 'unified';
 
-import { createBlockLexer } from './blockLexer.ts';
+import { type BlockEnd, createBlockLexer } from './blockLexer.ts';
 import { CachedMarkdown } from './CachedMarkdown.tsx';
 import { getNow, isDeepEqual, useStableValue } from './internal.ts';
 import type { MarkdownOptions as Options } from './options.ts';
@@ -243,7 +243,9 @@ interface StreamdownBlocksProps {
   content: string;
   granularity: StreamAnimationGranularity;
   markdownOptions: Omit<Options, 'children'>;
+  tailRemarkPlugins: PluggableList | undefined;
   remendOptions: RemendOptions | undefined;
+  blockEnd: BlockEnd | undefined;
   tailUnitsRef: { current: number };
   streaming: boolean;
   finishing: boolean;
@@ -252,12 +254,13 @@ interface StreamdownBlocksProps {
 }
 
 const StreamdownBlocks = memo<StreamdownBlocksProps>(
-  ({ className, textInteractionSource, content: smoothedContent, granularity, markdownOptions, remendOptions, tailUnitsRef, streaming, finishing, animate, revision }) => {
+  ({ className, textInteractionSource, content: smoothedContent, granularity, markdownOptions, tailRemarkPlugins, remendOptions, blockEnd, tailUnitsRef, streaming, finishing, animate, revision }) => {
     const { components: baseComponents, ...rest } = markdownOptions;
     const baseRehypePlugins = useStablePlugins(markdownOptions.rehypePlugins ?? EMPTY_PLUGINS);
     const remarkPlugins = useStablePlugins(markdownOptions.remarkPlugins ?? EMPTY_PLUGINS);
+    const tailRemark = useStablePlugins(tailRemarkPlugins ?? remarkPlugins);
     const generatedId = useId();
-    const lexBlocks = useMemo(() => createBlockLexer(remendOptions), [remendOptions, revision]);
+    const lexBlocks = useMemo(() => createBlockLexer(remendOptions, blockEnd), [remendOptions, blockEnd, revision]);
 
     const components = useMemo<Options['components']>(
       () => ({ ...baseComponents, [STREAM_TAIL_TAG]: StreamTail }),
@@ -347,7 +350,7 @@ const StreamdownBlocks = memo<StreamdownBlocksProps>(
                   {...rest}
                   components={components}
                   rehypePlugins={plugins}
-                  remarkPlugins={remarkPlugins}
+                  remarkPlugins={state === 'streaming' ? tailRemark : remarkPlugins}
                 >
                   {block.content}
                 </StreamdownBlock>
@@ -367,6 +370,10 @@ export interface StreamdownProps extends Omit<Options, 'children'> {
   className?: string | undefined;
   /** Fork: mark the root as a DSH text-selection source (`data-text-interaction-source`). */
   textInteractionSource?: boolean | undefined;
+  /** Fork: remark plugins of the open streaming tail block; other blocks use `remarkPlugins`. */
+  tailRemarkPlugins?: PluggableList | undefined;
+  /** Fork: constructs the block splitter keeps in one block, such as display math. */
+  blockEnd?: BlockEnd | undefined;
   content: string;
   /** Upstream production; the display may briefly drain after this becomes false. */
   streaming?: boolean | undefined;
@@ -387,7 +394,7 @@ export interface StreamdownProps extends Omit<Options, 'children'> {
 // a memoized child keyed on the smoother's output — so the expensive block
 // pipeline runs per reveal commit, not per chunk AND per commit.
 export const Streamdown = memo<StreamdownProps>(
-  ({ className, textInteractionSource = false, content, streaming = true, interrupted = false, granularity = 'char', preprocess, remend, smoothing, ...rest }) => {
+  ({ className, textInteractionSource = false, tailRemarkPlugins, blockEnd, content, streaming = true, interrupted = false, granularity = 'char', preprocess, remend, smoothing, ...rest }) => {
     const preprocessed = useMemo(
       () => (preprocess ? preprocess(content) : content),
       [content, preprocess],
@@ -407,6 +414,7 @@ export const Streamdown = memo<StreamdownProps>(
       interrupted,
       preset: smoothing ?? 'balanced',
       remend: remendOptions,
+      blockEnd,
       tailUnitsRef,
     });
     const draining = smoothedContent !== preprocessed;
@@ -443,7 +451,9 @@ export const Streamdown = memo<StreamdownProps>(
         content={smoothedContent}
         granularity={granularity}
         markdownOptions={markdownOptions}
+        tailRemarkPlugins={tailRemarkPlugins}
         remendOptions={remendOptions}
+        blockEnd={blockEnd}
         tailUnitsRef={tailUnitsRef}
         streaming={displayStreaming}
         finishing={!streaming}

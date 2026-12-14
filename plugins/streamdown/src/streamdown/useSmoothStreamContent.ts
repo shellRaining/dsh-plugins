@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RemendOptions } from 'remend';
 
-import { createBlockLexer } from './blockLexer.ts';
+import { type BlockEnd, createBlockLexer } from './blockLexer.ts';
 import { findOpenFenceLanguage } from './fenceState.ts';
 import { getNow, useStableValue } from './internal.ts';
 import type { StreamSmoothingPreset } from './types.ts';
@@ -131,12 +131,14 @@ interface UseSmoothStreamContentOptions {
   preset?: StreamSmoothingPreset;
   /** Options for the remend pass that completes the open tail block. */
   remend?: RemendOptions | undefined;
+  /** Fork: constructs the block splitter keeps in one block, as the renderer does. */
+  blockEnd?: BlockEnd | undefined;
   tailUnitsRef?: { current: number };
 }
 
 export const useSmoothStreamContent = (
   content: string,
-  { enabled = true, streaming = true, interrupted = false, preset = 'balanced', remend, tailUnitsRef }: UseSmoothStreamContentOptions = {},
+  { enabled = true, streaming = true, interrupted = false, preset = 'balanced', remend, blockEnd, tailUnitsRef }: UseSmoothStreamContentOptions = {},
 ): string => {
   const reducedMotion = useReducedMotion();
   const hidden = usePageHidden();
@@ -144,7 +146,7 @@ export const useSmoothStreamContent = (
   const config = PRESET_CONFIG[preset];
   const [displayedContent, setDisplayedContent] = useState(content);
   const remendOptions = useStableValue(remend);
-  const lexBufferedContent = useMemo(() => createBlockLexer(remendOptions), [remendOptions]);
+  const lexBufferedContent = useMemo(() => createBlockLexer(remendOptions, blockEnd), [remendOptions, blockEnd]);
   const completePrefixRef = useRef({ content: '', count: 0 });
 
   const displayedContentRef = useRef(content);

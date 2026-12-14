@@ -29,6 +29,8 @@ function field(value: unknown, key: string): unknown {
  * assistant-step renderer through that entry's private `inject(sessionId)`.
  * Read it through the registry's inspection view so this entry follows the
  * same settings; callers fall back when the host entry or its shape is missing.
+ * DSH 0.2.3-alpha.4 removed `hooks.presentation` from that face; there the node
+ * slot supplies `usePresentation` and overrides the fallback source.
  * @returns the official entry's inject face for this session, or undefined.
  */
 export function officialAssistantFace(slots: ClientContext['slots'], self: ComponentType<never>, sessionId: string): unknown {

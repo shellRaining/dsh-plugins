@@ -5,8 +5,11 @@ import { Streamdown } from '../streamdown/index.ts';
 import { components, md } from './components.tsx';
 import { type MarkdownEnv, MarkdownEnvProvider } from './env.ts';
 import { rehypeDshTables, remarkDshSyntax } from './plugins.ts';
+import { displayMathEnd } from './syntax/math.ts';
 
 const REMARK_PLUGINS: PluggableList = [remarkDshSyntax];
+// The open tail keeps half-written formulas as formulas; settled blocks use the host grammar.
+const TAIL_REMARK_PLUGINS: PluggableList = [[remarkDshSyntax, { tail: true }]];
 const REHYPE_PLUGINS: PluggableList = [rehypeDshTables];
 // The shared grammar keeps a single `~` literal (`singleTilde: false`), so
 // remend need not escape it on the open tail; the tail already renders what
@@ -43,6 +46,8 @@ export const StreamMarkdown = memo(function StreamMarkdown({ text, env, variant 
         components={components}
         rehypePlugins={REHYPE_PLUGINS}
         remarkPlugins={REMARK_PLUGINS}
+        tailRemarkPlugins={TAIL_REMARK_PLUGINS}
+        blockEnd={displayMathEnd}
         remarkRehypeOptions={remarkRehypeOptions}
         remend={REMEND_OPTIONS}
         urlTransform={keepUrl}
