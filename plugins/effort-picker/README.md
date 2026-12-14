@@ -30,7 +30,7 @@ pnpm --filter @shellraining/dsh-effort-picker build
 
 ## 实现与兼容性
 
-依据 DSH `0.2.3-alpha.2` 的源码实现，宿主接口集中在 [src/host.ts](src/host.ts)：
+依据 DSH `0.2.3-alpha.2` 的源码实现，并按 `0.3.0-rc.1` 核对过，宿主接口集中在 [src/host.ts](src/host.ts)：
 
 | 依赖 | 用途 |
 | --- | --- |

@@ -11,7 +11,7 @@ dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自�
 
 ## 要求
 
-- dsh `>=0.2.2-rc.1 <0.3.0`
+- dsh `>=0.2.2-rc.1 <0.4.0`
 - 一个同时提供上面两个接口的服务，通过 `X-API-Key` 请求头鉴权。如果 SearXNG 和 Crawl4AI 分开部署，可以在前面加一层 nginx 统一转发。
 
 ## 安装与启用

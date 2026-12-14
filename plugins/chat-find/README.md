@@ -49,7 +49,7 @@ pnpm --filter @shellraining/dsh-chat-find build
 
 ## 实现与兼容性
 
-依据 DSH `0.2.3-alpha.2` 的源码实现。用到的宿主服务集中在 [src/client/host.ts](src/client/host.ts)，对话页面的选择器都在 [src/client/page.ts](src/client/page.ts)：
+依据 DSH `0.2.3-alpha.2` 的源码实现，并按 `0.3.0-rc.1` 核对过。用到的宿主服务集中在 [src/client/host.ts](src/client/host.ts)，对话页面的选择器都在 [src/client/page.ts](src/client/page.ts)：
 
 | 依赖 | 用途 |
 | --- | --- |

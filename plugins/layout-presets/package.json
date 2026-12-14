@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-layout-presets",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "DSH 右栏比例预设、窗口缩放时保持比例和双击分割线等分",
   "main": "./lib/index.js",
@@ -16,7 +16,7 @@
     "build": "pnpm run typecheck && node build.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "engines": { "node": ">=24.9.0", "dsh": ">=0.2.1-rc.3 <0.3.0" },
+  "engines": { "node": ">=24.9.0", "dsh": ">=0.2.1-rc.3 <0.4.0" },
   "devDependencies": { "typescript": "catalog:" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },

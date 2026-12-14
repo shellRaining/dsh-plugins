@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-effort-picker",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "description": "用 /effort 选择思考强度，切换模型后立即弹出强度选择，全程键盘操作；修正选择框关闭后光标跳到开头的问题",
   "main": "./lib/index.js",
@@ -15,7 +15,7 @@
     "build": "pnpm run typecheck && node build.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
-  "engines": { "node": ">=24.9.0", "dsh": ">=0.2.3-alpha.2 <0.3.0" },
+  "engines": { "node": ">=24.9.0", "dsh": ">=0.2.3-alpha.2 <0.4.0" },
   "devDependencies": {
     "@deepseek-ai/dsh-client-ui-primitives": "catalog:",
     "@types/react": "catalog:",
