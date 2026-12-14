@@ -108,7 +108,7 @@ function SearchField({ value, placeholder, clearLabel, onChange, compact, inputR
   readonly clearLabel: string;
   readonly onChange: (value: string) => void;
   readonly compact?: boolean;
-  readonly inputRef?: RefObject<HTMLInputElement>;
+  readonly inputRef?: RefObject<HTMLInputElement | null>;
   /** ↓ 离开搜索框进入列表。 */
   readonly onArrowDown?: () => void;
 }) {

@@ -39,7 +39,7 @@ JavaScript 只用于生成产物和既有维护脚本。空宿主入口也放在
 
 DSH 0.2.2-rc.1 的 `@deepseek-ai/dsh-client-ui-sidebar-files` 带有两条这样的规则，上游源码在 `packages/client/ui-sidebar-files/src/client/FilesBody.module.css`：`:has(> .navigator.fill) > :not(.navigator)`，以及它在 `@media (width < 768px)` 里的变体，合计约 20 ms。0.2.2-rc.2 到 rc.5 在规则前加了 `[data-files-navigator-row]`，最右边仍是 `> :not(.navigator)`，问题还在；0.2.3-alpha.1 起改为只在行本身用 `:has()` 设置自定义属性，不再触发大范围重算。
 
-确实需要绕开时，参照 [独立 Mermaid 插件的宿主样式适配](https://github.com/omdsh-dev/dsh-mermaid/blob/main/src/host-css.ts)：
+确实需要绕开时，参照 [独立 Mermaid 插件的宿主样式适配](https://github.com/omdsh-dev/dsh-mermaid/blob/ebea6324e43c06f8377d66e60edf673939531dc6/src/host-css.ts)（宿主修复后已从插件删除，链接指向删除前的版本）：
 
 - 用宿主注入样式时写在 `<style>` 上的属性找到样式表，再按选择器形状匹配规则，不写带构建 hash 的类名。DSH 0.2.3 起是 `data-plugin="<包名>"` 加 `data-path="src/…/<文件名>.module.css"`，0.2.2 是 `data-plugin-css="<包名>/<文件名>.module.css"`；两种都要识别。0.2.3 的类名也改成了 `<hash>_<原名>` 前缀形式，按类名形状匹配时不要假设 hash 在后。
 - 只在一次同步渲染期间替换选择器，任务结束前恢复，另用 `requestAnimationFrame` 兜底，保证页面不会在缺少宿主规则时绘制。
