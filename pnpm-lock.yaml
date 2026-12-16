@@ -345,6 +345,12 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  plugins/mobile:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   plugins/session-auto-rename:
     devDependencies:
       '@deepseek-ai/cordis':

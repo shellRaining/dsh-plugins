@@ -1,0 +1,3 @@
+- insert:
+    - id: mobile
+      name: '@shellraining/dsh-mobile'
