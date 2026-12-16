@@ -19,7 +19,13 @@ function markdownLabels(t: Translate): MarkdownLabels {
 }
 
 function imageLabels(t: Translate): ImageLabels {
-  return { open: t('image.open'), failed: t('image.failed'), dialog: t('image.dialog'), close: t('image.close') };
+  return {
+    open: t('image.open'),
+    loading: t('image.loading'),
+    failed: t('image.failed'),
+    dialog: t('image.dialog'),
+    close: t('image.close'),
+  };
 }
 
 const NO_CONTEXT_MENU = (): undefined => undefined;

@@ -5,7 +5,9 @@ import { sideChatSource } from './commands.ts';
 import type { ClientContext } from './host.ts';
 import { LauncherBody, type LauncherProps } from './launcher.tsx';
 import { EN, LOCALE_NS, ZH } from './locale.ts';
-import { CHAT_KIND, chatSessionOf, LAUNCHER_KIND, Launches, localStorageOf, TrackedSessions } from './side.ts';
+import {
+  canForkSession, CHAT_KIND, chatSessionOf, isSessionNotFound, LAUNCHER_KIND, Launches, localStorageOf, TrackedSessions,
+} from './side.ts';
 
 /** Cordis 插件名，也是启动页标签类型的实现 id。 */
 const PLUGIN_NAME = 'dsh-side-chat';
@@ -54,7 +56,7 @@ export function apply(ctx: ClientContext): void {
     name: 'sidebar.right.pane.tab',
     key: PLUGIN_NAME,
     locale: LOCALE_NS,
-    inject: (sessionId: string): LauncherProps => ({ launches, sessionId, t, locale: ctx.locale }),
+    inject: (sessionId: string): LauncherProps => ({ launches, sessions: ctx.sessions, sessionId, t, locale: ctx.locale }),
   }, LauncherBody)), `${PLUGIN_NAME}: launcher body`);
   // 后注册先清理：卸载时先标记，随之中止的启动页就不会归档刚创建的会话。
   ctx.effect(() => () => {
@@ -63,20 +65,34 @@ export function apply(ctx: ClientContext): void {
   }, `${PLUGIN_NAME}: launches`);
 
   ctx.inject(['workspaces'], (scope) => {
+    const inFlight = new Set<string>();
     scope.effect(() => {
       archive = (sessionId) => {
-        scope.workspaces.archiveSession(sessionId, { stopActivity: true }).catch((error: unknown) => {
-          console.warn(`[side-chat] archiving ${sessionId} failed`, error);
+        if (inFlight.has(sessionId)) return;
+        inFlight.add(sessionId);
+        scope.workspaces.archiveSession(sessionId, { stopActivity: true }).then(
+          () => {
+            tracked.take(sessionId);
+          },
+          (error: unknown) => {
+            if (isSessionNotFound(error)) {
+              tracked.take(sessionId);
+              return;
+            }
+            console.warn(`[side-chat] archiving ${sessionId} failed`, error);
+          },
+        ).finally(() => {
+          inFlight.delete(sessionId);
         });
       };
       return () => { archive = undefined; };
     }, `${PLUGIN_NAME}: archive`);
-    // 会话标签是 DSH 内置的类型，关闭回调按 kind 注册；只处理本插件创建的会话。
+    // 会话标签是 DSH 内置的类型，关闭回调按 kind 注册；只处理本插件创建的会话，归档成功后再清除本地记录。
     scope.effect(() => {
       try {
         return ctx.sidebarRight.registerCloseHandler(CHAT_KIND, (_owner, tab) => {
           const sessionId = chatSessionOf(tab.contentId);
-          if (sessionId !== undefined && tracked.take(sessionId)) archive?.(sessionId);
+          if (sessionId !== undefined && tracked.has(sessionId)) archive?.(sessionId);
         });
       } catch (error) {
         console.warn('[side-chat] side chats will not be archived on close', error);
@@ -85,11 +101,12 @@ export function apply(ctx: ClientContext): void {
     }, `${PLUGIN_NAME}: archive on close`);
   });
 
-  // `/side [问题]` 和 `/btw [问题]`。没有输入触发服务时，引导页卡片照常可用。
+  // `/side [问题]` 和 `/btw [问题]`。子智能体与侧边会话不可作为侧边对话派生源。
   const onScreen = (sessionId: string): boolean => ctx.sidebarRight.mounted.getSnapshot() === sessionId;
+  const eligible = (sessionId: string): boolean => onScreen(sessionId) && canForkSession(ctx.sessions, sessionId);
   const blank = (sessionId: string): boolean => ctx.sessions.list.getSnapshot().byId[sessionId]?.blank === true;
   const open = (sessionId: string, prompt: string): void => {
-    if (!onScreen(sessionId)) throw new Error(`${PLUGIN_NAME}: session ${sessionId} is not on screen`);
+    if (!eligible(sessionId)) throw new Error(`${PLUGIN_NAME}: session ${sessionId} is not eligible for side chat`);
     const active = ctx.sidebarRight.active();
     // 和引导页卡片一样：当前是引导页时，由启动页取代它。
     ctx.sidebarRight.openTab(LAUNCHER_KIND, {
@@ -99,7 +116,7 @@ export function apply(ctx: ClientContext): void {
   };
   ctx.inject(['inputTriggers'], (scope) => {
     scope.effect(
-      () => scope.inputTriggers.registerSource(sideChatSource({ t, eligible: onScreen, blank, open })),
+      () => scope.inputTriggers.registerSource(sideChatSource({ t, eligible, blank, open })),
       `${PLUGIN_NAME}: slash commands`,
     );
   });

@@ -1,8 +1,9 @@
 // HTTP face of the Host half: three read-only GET resources under one prefix.
-// The web server admits only authenticated peers (the default `required`
-// policy), so these routes add no access control of their own.
+// The web server admits authenticated peers (the default `required` policy),
+// and these routes additionally require an `owner` principal so restricted
+// guests (such as single-Session share viewers) cannot search private logs.
 import { ROUTES, type Envelope, type FailureCode } from '../shared/protocol.ts';
-import type { WebServer } from './types.ts';
+import type { PeerScope, WebServer } from './types.ts';
 
 export interface RouteHandlers {
   search(params: URLSearchParams): unknown;
@@ -16,15 +17,18 @@ export class RouteError extends Error {
   }
 }
 
-function json(body: Envelope<unknown>): Response {
+function json(body: Envelope<unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 }
 
 function resource(handle: (params: URLSearchParams) => unknown, warn: (message: string) => void) {
-  return async (request: Request): Promise<Response> => {
+  return async (request: Request, peer?: PeerScope): Promise<Response> => {
+    if (peer?.principal !== undefined && peer.principal.kind !== 'owner') {
+      return json({ ok: false, code: 'forbidden', message: 'owner access required' }, 403);
+    }
     try {
       const params = new URL(request.url, 'http://placeholder').searchParams;
       return json({ ok: true, value: await handle(params) });

@@ -41,6 +41,33 @@ export type SummaryStyle = "detailed" | "concise";
 
 const DEFAULT_SUMMARY_MAX_LENGTH: Record<SummaryStyle, number> = { detailed: 40, concise: 24 };
 
+/** Host `dsh-session-title` default `maxTitleBytes` ceiling (UTF-8 bytes). */
+export const MAX_TITLE_BYTES = 80;
+
+/** Default output-token ceiling; leaves room for models whose reasoning cannot be disabled. */
+export const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
+
+const utf8Encoder = new TextEncoder();
+
+function utf8Bytes(input: string): number {
+  return utf8Encoder.encode(input).byteLength;
+}
+
+/** Truncate a string to at most `maxBytes` UTF-8 bytes without splitting a Unicode code point. */
+export function truncateUtf8(input: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  if (utf8Bytes(input) <= maxBytes) return input;
+  let used = 0;
+  let output = "";
+  for (const character of input) {
+    const bytes = utf8Bytes(character);
+    if (used + bytes > maxBytes) break;
+    output += character;
+    used += bytes;
+  }
+  return output;
+}
+
 /** User-facing plugin configuration; every field is optional. */
 export interface Config {
   /** Layout defaults. Default `conventional`. */
@@ -80,6 +107,8 @@ export interface ResolvedConfig {
   readonly dateSource: DateSource;
   readonly summaryStyle: SummaryStyle;
   readonly summaryMaxLength: number;
+  /** Dynamic UTF-8 byte budget for `summary` under the 80-byte host title ceiling; `undefined` when the user set `summaryMaxLength` explicitly. */
+  readonly summaryMaxBytes: number | undefined;
   readonly summaryLanguage: string | undefined;
   readonly automatic: AutomaticMode;
   readonly route: { readonly provider: string; readonly model: string } | undefined;
@@ -142,18 +171,32 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     throw new Error("session-title-layout: provider and model must be set together");
   }
 
+  const separator = config.separator ?? preset.separator;
+  const dateFormat = config.dateFormat ?? "YYMMDD";
+  const fixedOverheadBytes =
+    (segments.length - 1) * utf8Bytes(separator) +
+    (segments.includes("type") ? Math.max(0, ...types.map(utf8Bytes)) : 0) +
+    (segments.includes("date") ? utf8Bytes(formatDate(0, dateFormat)) : 0);
+  const summaryByteBudget = Math.max(1, MAX_TITLE_BYTES - fixedOverheadBytes);
+  const explicitSummaryMaxLength = config.summaryMaxLength !== undefined;
+  const defaultSummaryChars = Math.max(
+    1,
+    Math.min(DEFAULT_SUMMARY_MAX_LENGTH[summaryStyle], summaryByteBudget),
+  );
+
   return {
     segments,
-    separator: config.separator ?? preset.separator,
+    separator,
     types,
-    dateFormat: config.dateFormat ?? "YYMMDD",
+    dateFormat,
     dateSource,
     summaryStyle,
     summaryMaxLength: positiveInt(
       config.summaryMaxLength,
-      DEFAULT_SUMMARY_MAX_LENGTH[summaryStyle],
+      defaultSummaryChars,
       "summaryMaxLength",
     ),
+    summaryMaxBytes: explicitSummaryMaxLength ? undefined : summaryByteBudget,
     summaryLanguage,
     automatic,
     route:
@@ -161,7 +204,11 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
         ? { provider: config.provider, model: config.model }
         : undefined,
     maxInputChars: positiveInt(config.maxInputChars, 8000, "maxInputChars"),
-    maxOutputTokens: positiveInt(config.maxOutputTokens, 2048, "maxOutputTokens"),
+    maxOutputTokens: positiveInt(
+      config.maxOutputTokens,
+      DEFAULT_MAX_OUTPUT_TOKENS,
+      "maxOutputTokens",
+    ),
     timeoutMs: positiveInt(config.timeoutMs, 60_000, "timeoutMs"),
   };
 }
@@ -170,6 +217,10 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
 export function buildSystemPrompt(config: ResolvedConfig): string {
   const wantsType = config.segments.includes("type");
   const shape = wantsType ? '{"type": "...", "summary": "..."}' : '{"summary": "..."}';
+  const lengthRule =
+    config.summaryMaxBytes === undefined
+      ? `at most ${config.summaryMaxLength} characters`
+      : `at most ${config.summaryMaxLength} characters (at most ${Math.min(config.summaryMaxLength, Math.max(1, Math.floor(config.summaryMaxBytes / 3)))} CJK characters, within ${config.summaryMaxBytes} UTF-8 bytes)`;
   const lines = [
     "Generate a title for an AI coding-assistant session from the user's messages.",
     'The input is a JSON object. "messages" holds the user\'s messages in order; the first one is the request that opened the session. "previousTitle", when present, is the title the session has now.',
@@ -182,8 +233,8 @@ export function buildSystemPrompt(config: ResolvedConfig): string {
   }
   lines.push(
     config.summaryStyle === "concise"
-      ? `- "summary" is one verb followed by its object, at most ${config.summaryMaxLength} characters, e.g. "移除 Authorization 请求头" or "fix login redirect". No clauses, no reasons, no lists.`
-      : `- "summary" is a short plain phrase, at most ${config.summaryMaxLength} characters, that lets a reader tell what the session is about.`,
+      ? `- "summary" is one verb followed by its object, ${lengthRule}, e.g. "移除 Authorization 请求头" or "fix login redirect". No clauses, no reasons, no lists.`
+      : `- "summary" is a short plain phrase, ${lengthRule}, that lets a reader tell what the session is about.`,
     config.summaryLanguage === undefined
       ? '- Write "summary" in the language the user wrote in. No Markdown, no surrounding quotes, no trailing punctuation.'
       : `- Write "summary" in ${config.summaryLanguage}, whatever language the user wrote in. No Markdown, no surrounding quotes, no trailing punctuation.`,
@@ -208,10 +259,11 @@ function truncateChars(input: string, max: number): string {
   return chars.length <= max ? input : chars.slice(0, max).join("").trimEnd();
 }
 
-function cleanSummary(input: string, max: number): string {
+function cleanSummary(input: string, maxChars: number, maxBytes: number | undefined): string {
   const collapsed = input.replace(/\s+/gu, " ").trim();
   const unquoted = collapsed.replace(/^["'`“”‘’]+|["'`“”‘’]+$/gu, "").trim();
-  return truncateChars(unquoted, max);
+  const byChars = truncateChars(unquoted, maxChars);
+  return maxBytes === undefined ? byChars : truncateUtf8(byChars, maxBytes).trimEnd();
 }
 
 /** The model-written parts of a title. */
@@ -243,7 +295,7 @@ export function parseModelOutput(raw: string, config: ResolvedConfig): ModelPart
 
   const summary =
     typeof record["summary"] === "string"
-      ? cleanSummary(record["summary"], config.summaryMaxLength)
+      ? cleanSummary(record["summary"], config.summaryMaxLength, config.summaryMaxBytes)
       : "";
   if (summary === "") {
     throw new Error("session-title-layout: model reply has no summary");
@@ -275,6 +327,18 @@ export function formatDate(epochMs: number, format: string): string {
 
 /** Join the enabled segments in configured order. `date` is rendered by the caller's clock. */
 export function renderTitle(parts: ModelParts, dateText: string, config: ResolvedConfig): string {
+  let summary = parts.summary;
+  if (config.summaryMaxBytes !== undefined) {
+    const fixedBytes =
+      (config.segments.length - 1) * utf8Bytes(config.separator) +
+      (config.segments.includes("type") ? utf8Bytes(parts.type ?? "") : 0) +
+      (config.segments.includes("date") ? utf8Bytes(dateText) : 0);
+    const remainingBytes = MAX_TITLE_BYTES - fixedBytes;
+    if (remainingBytes >= 1) {
+      const fitted = truncateUtf8(summary, remainingBytes).trimEnd();
+      if (fitted !== "") summary = fitted;
+    }
+  }
   const pieces = config.segments.map((segment) => {
     switch (segment) {
       case "type":
@@ -282,7 +346,7 @@ export function renderTitle(parts: ModelParts, dateText: string, config: Resolve
       case "date":
         return dateText;
       case "summary":
-        return parts.summary;
+        return summary;
     }
   });
   return pieces.join(config.separator);

@@ -33,10 +33,11 @@ var h = react.createElement;
 /**
 * shellRaining brand occupants for the Harness Web client.
 *
-* Occupies three shipped slots that otherwise hold the official fish mark:
-*   - sidebar.brand.mark          (24px box, expanded brand row + collapsed rail)
-*   - sidebar.brand.name          (expanded wordmark beside the mark)
+* Occupies four shipped slots that otherwise hold official brand artwork:
+*   - sidebar.brand.mark           (24px box, expanded brand row + collapsed rail)
+*   - sidebar.brand.name           (expanded wordmark beside the mark)
 *   - conversation.hero.brand.mark (34px box, blank-session headline)
+*   - conversation.hero.frame      (id: "pixel-whale", suppresses official home whale canvas)
 *
 * Presentation is a soft Victor Mono italic wordmark rather than the Neovim
 * dashboard's ASCII pixel art: the banner reads as type at any size, inherits
@@ -127,14 +128,16 @@ var GLYPH_DATA = {
 		"M6596.0 -124Q6596.0 -82 6642.0 -52.0Q6688.0 -22 6773.5 -5.5Q6859.0 11 6973.0 11Q6981.0 27 6991.0 67L6997.0 90Q6972.0 69 6926.0 57.5Q6880.0 46 6835.0 46Q6753.0 46 6703.0 93.0Q6653.0 140 6653.0 218Q6651.0 318 6704.5 414.0Q6758.0 510 6842.0 571.0Q6926.0 632 7009.0 632Q7088.0 632 7127.5 608.5Q7167.0 585 7166.0 533Q7166.0 510 7144.0 398.5Q7122.0 287 7094.5 169.5Q7067.0 52 7051.0 9Q7074.0 10 7092.5 14.0Q7111.0 18 7143.0 28L7118.0 -52Q7085.0 -64 7016.0 -66Q6973.0 -130 6891.0 -168.0Q6809.0 -206 6715.0 -206Q6661.0 -206 6628.0 -183.5Q6595.0 -161 6596.0 -124ZM7025.0 221 7062.0 401Q7085.0 508 7086.0 522Q7085.0 538 7078.5 545.0Q7072.0 552 7056.0 553.5Q7040.0 555 7002.0 555Q6946.0 555 6882.0 505.5Q6818.0 456 6775.0 379.5Q6732.0 303 6732.0 229Q6732.0 181 6762.5 152.0Q6793.0 123 6842.0 123Q6907.0 123 6942.5 130.0Q6978.0 137 6997.5 157.5Q7017.0 178 7025.0 221ZM6912.0 -67Q6817.0 -72 6747.5 -87.0Q6678.0 -102 6677.0 -117Q6677.0 -121 6694.5 -125.0Q6712.0 -129 6734.0 -129Q6782.0 -129 6829.5 -112.0Q6877.0 -95 6912.0 -67Z"
 	]
 };
-/** Inject a stylesheet once per document. Safe to call at any boot stage. */
+var STYLE_ID = "dsh-shellraining-brand-styles";
+var stylesActive = false;
+/** Inject a stylesheet once per document while active. Safe to call at any boot stage. */
 function ensureStyles() {
-	const id = "dsh-shellraining-brand-styles";
-	if (document.getElementById(id) !== null) return;
+	if (!stylesActive || typeof document === "undefined") return;
+	if (document.getElementById(STYLE_ID) !== null) return;
 	const host = document.head ?? document.documentElement;
 	if (host === void 0 || host === null) return;
 	const style = document.createElement("style");
-	style.id = id;
+	style.id = STYLE_ID;
 	style.textContent = `
 /* Hide the hero's own headline and "Preview" badge, leaving only our mark.
    These strings (hero.headline / hero.preview) are rendered by the
@@ -581,7 +584,19 @@ var apply = (ctx) => {
 		name: "conversation.hero.brand.mark",
 		priority: SHADOW_PRIORITY
 	}, HeroMark));
-	ensureStyles();
+	ctx.slots.inject("conversation.hero.frame", () => ctx.slots.register({
+		name: "conversation.hero.frame",
+		id: "pixel-whale",
+		priority: SHADOW_PRIORITY
+	}, ({ children }) => children));
+	ctx.effect(() => {
+		stylesActive = true;
+		ensureStyles();
+		return () => {
+			stylesActive = false;
+			if (typeof document !== "undefined") document.getElementById(STYLE_ID)?.remove();
+		};
+	}, `${name}: styles`);
 };
 exports.apply = apply;
 exports.inject = inject;

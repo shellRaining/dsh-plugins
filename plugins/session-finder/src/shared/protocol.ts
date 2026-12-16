@@ -114,7 +114,7 @@ export interface PreviewResult {
   readonly items: readonly PreviewItem[];
 }
 
-export type FailureCode = 'bad-request' | 'not-found' | 'internal';
+export type FailureCode = 'bad-request' | 'forbidden' | 'not-found' | 'internal';
 
 export type Envelope<T> =
   | { readonly ok: true; readonly value: T }

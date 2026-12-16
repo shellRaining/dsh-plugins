@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 
 export interface ImageLabels {
   open: string;
+  loading: string;
   failed: string;
   dialog: string;
   close: string;

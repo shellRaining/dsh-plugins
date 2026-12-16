@@ -56,8 +56,13 @@ export interface WorkspaceRegistry {
   list(): readonly Workspace[];
 }
 
+export interface PeerPrincipal {
+  readonly kind?: string;
+}
+
 export interface PeerScope {
-  readonly id: string;
+  readonly id?: string;
+  readonly principal?: PeerPrincipal;
 }
 
 export interface WebServer {

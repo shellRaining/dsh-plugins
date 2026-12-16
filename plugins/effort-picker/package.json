@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-effort-picker",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "用 /effort 选择思考强度，切换模型后立即弹出强度选择，全程键盘操作；修正选择框关闭后光标跳到开头的问题",
   "main": "./lib/index.js",
@@ -26,6 +26,7 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-commands",
         "@deepseek-ai/dsh-client-ui-model-selection"

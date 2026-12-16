@@ -7,7 +7,12 @@
  * keeps whatever title it already has.
  */
 import type { Context } from "@deepseek-ai/cordis";
-import type { RequestUserInput, StreamChunk } from "@deepseek-ai/dsh-llm";
+import type {
+  GenerateOptions,
+  LlmCallConfig,
+  RequestUserInput,
+  StreamChunk,
+} from "@deepseek-ai/dsh-llm";
 import type {
   SessionTitleProviderId,
   SessionTitleProviderRequest,
@@ -39,21 +44,26 @@ export const inject = ["sessionTitle", "llm"];
 const PROVIDER_ID = name as SessionTitleProviderId;
 
 async function collectText(stream: AsyncIterable<StreamChunk>): Promise<string> {
-  let text = "";
+  const parts: string[] = [];
   for await (const chunk of stream) {
     if (chunk.type === "text-delta") {
-      text += chunk.text;
+      parts.push(chunk.text);
     } else if (chunk.type === "finish") {
       const reason = chunk.reason;
       if (reason.kind === "error" || reason.kind === "aborted") {
         throw new Error(`${name}: title model call failed: ${reason.failure.message}`);
+      }
+      if (reason.kind === "max-tokens" && parts.join("").trim().length === 0) {
+        throw new Error(
+          `${name}: title model reached maxOutputTokens without producing any text (reasoning exhausted the output budget)`,
+        );
       }
       if (reason.kind !== "stop" && reason.kind !== "max-tokens") {
         throw new Error(`${name}: unexpected finish reason "${reason.kind}"`);
       }
     }
   }
-  return text;
+  return parts.join("");
 }
 
 function resolveRoute(
@@ -91,16 +101,35 @@ async function generate(
     content: [{ type: "text", text: buildModelInput(selected, previousTitle) }],
   };
 
-  const stream = ctx.llm.stream({
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]);
+  const callConfig: LlmCallConfig = {
     provider: route.provider,
     model: route.model,
+    maxTokens: config.maxOutputTokens,
+    temperature: 0.2,
+  };
+  const prepared =
+    typeof ctx.llm.prepareCall === "function"
+      ? await ctx.llm.prepareCall(callConfig, signal, (controls, model) => ({
+          ...controls,
+          ...(model.reasoning?.efforts[0]?.id === undefined
+            ? {}
+            : { reasoningEffort: model.reasoning.efforts[0].id }),
+        }))
+      : undefined;
+
+  const options: GenerateOptions = {
+    ...(prepared?.config ?? callConfig),
     messages: [input],
     system: buildSystemPrompt(config),
-    maxTokens: config.maxOutputTokens,
     sessionId: request.session.id,
     purpose: "session-title",
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]),
-  });
+    signal,
+  };
+  const stream =
+    prepared !== undefined && typeof prepared.stream === "function"
+      ? prepared.stream(options)
+      : ctx.llm.stream(options);
 
   const parts = parseModelOutput(await collectText(stream), config);
 
@@ -117,13 +146,9 @@ async function generate(
 export function apply(ctx: Context, rawConfig: Config = {}): void {
   const config = resolveConfig(rawConfig);
 
-  ctx.effect(
-    () =>
-      ctx.sessionTitle.register({
-        id: PROVIDER_ID,
-        automatic: config.automatic,
-        generate: (request) => generate(ctx, config, request),
-      }),
-    `${name}: provider`,
-  );
+  ctx.sessionTitle.register({
+    id: PROVIDER_ID,
+    automatic: config.automatic,
+    generate: (request) => generate(ctx, config, request),
+  });
 }

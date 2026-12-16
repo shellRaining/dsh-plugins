@@ -1,5 +1,7 @@
-// HTTP access to the Host half. Every route answers 200 with an Envelope; a
-// failed envelope or a transport failure becomes a FinderError.
+// HTTP access to the Host half. Route keys in protocol.ts are registered under
+// absolute pathnames on the Host, while browser fetch targets stay
+// document-relative (no leading slash) so reverse-proxy subpaths resolve
+// against document.baseURI.
 import { ROUTES, type Envelope, type IndexStatus, type PreviewResult, type SearchResult } from '../shared/protocol.ts';
 
 export class FinderError extends Error {
@@ -9,8 +11,14 @@ export class FinderError extends Error {
   }
 }
 
+function relativeRoute(path: string): string {
+  return path.startsWith('/') ? path.slice(1) : path;
+}
+
 async function get<T>(path: string, params: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<T> {
-  const url = `${path}?${new URLSearchParams(params).toString()}`;
+  const relative = relativeRoute(path);
+  const query = new URLSearchParams(params).toString();
+  const url = query === '' ? relative : `${relative}?${query}`;
   let response: Response;
   try {
     response = await fetch(url, { credentials: 'same-origin', ...(signal === undefined ? {} : { signal }) });
@@ -32,10 +40,10 @@ async function get<T>(path: string, params: Readonly<Record<string, string>>, si
 export const api = {
   /** @param limit - page size; omitted uses the Host's configured maximum. */
   search: (q: string, signal: AbortSignal, limit?: number) =>
-    get<SearchResult>(ROUTES.search, limit === undefined ? { q } : { q, limit: String(limit) }, signal),
+    get<SearchResult>(ROUTES.search.slice(1), limit === undefined ? { q } : { q, limit: String(limit) }, signal),
   preview: (sessionId: string, rootId: string, seq: number, q: string, signal: AbortSignal) =>
-    get<PreviewResult>(ROUTES.preview, { session: sessionId, root: rootId, seq: String(seq), q }, signal),
-  status: (signal?: AbortSignal) => get<IndexStatus>(ROUTES.status, {}, signal),
+    get<PreviewResult>(ROUTES.preview.slice(1), { session: sessionId, root: rootId, seq: String(seq), q }, signal),
+  status: (signal?: AbortSignal) => get<IndexStatus>(ROUTES.status.slice(1), {}, signal),
 };
 
 export type FinderApi = typeof api;

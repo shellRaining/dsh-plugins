@@ -53,7 +53,8 @@ export function floatingCard(host: HTMLElement, close: () => void) {
         window.addEventListener('resize', schedule, { passive: true, signal });
         document.addEventListener('pointerdown', event => {
           const target = event.target;
-          if (target instanceof Element && !host.contains(target) && !target.closest('[data-local-annotation-toolbar]')) close();
+          if (target instanceof Element && !host.contains(target)
+            && !target.closest('[data-local-annotation-toolbar],[data-selection-action-bar]')) close();
         }, { capture: true, signal });
         document.addEventListener('keydown', event => {
           if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); close(); }

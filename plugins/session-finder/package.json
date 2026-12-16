@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-session-finder",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "快捷键唤起的会话搜索：凭标题、时间、工作区和对话内容找到任意 DSH 会话，中文可按任意片段搜索。",
   "main": "./lib/index.js",
@@ -53,10 +53,13 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-shortcuts",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-plugin-manager"
+        "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
   },

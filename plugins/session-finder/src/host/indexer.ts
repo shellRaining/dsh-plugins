@@ -199,26 +199,43 @@ export class Indexer {
       corpus.reset(doc, key);
     }
     if (snapshot !== undefined) {
+      let wasReset = false;
+      if (doc.watermark > 0 && snapshot.eventCount !== undefined && snapshot.eventCount < doc.watermark) {
+        corpus.reset(doc, key);
+        wasReset = true;
+      }
       const current = snapshot.eventCount !== undefined
         ? doc.watermark >= snapshot.eventCount
         : doc.revision === snapshot.revision;
       if (current) {
         doc.revision = snapshot.revision;
+        if (wasReset) this.markDirty(doc.id);
         return;
       }
     }
-    await this.readLog(doc, set);
+    await this.readLog(doc, key, set);
     if (snapshot !== undefined) doc.revision = snapshot.revision;
     this.markDirty(doc.id);
   }
 
-  private async readLog(doc: SessionDoc, set: ReadonlySet<FragmentSource>): Promise<void> {
+  private async readLog(doc: SessionDoc, key: string, set: ReadonlySet<FragmentSource>): Promise<void> {
     const signal = this.abort.signal;
     const handle = await this.options.persistence.open(doc.id, 'read', { signal });
     try {
+      let checkedRollback = false;
       for (;;) {
         const { events } = await handle.read(doc.watermark, READ_CHUNK, { signal });
-        if (events.length === 0) break;
+        if (events.length === 0) {
+          if (!checkedRollback && doc.watermark > 0) {
+            checkedRollback = true;
+            const probe = await handle.read(doc.watermark - 1, 1, { signal });
+            if (probe.events.length === 0) {
+              this.options.corpus.reset(doc, key);
+              continue;
+            }
+          }
+          break;
+        }
         const before = doc.watermark;
         this.options.corpus.ingest(doc, events, handle.inheritedEventCount, set);
         if (events.length < READ_CHUNK || doc.watermark === before) break;

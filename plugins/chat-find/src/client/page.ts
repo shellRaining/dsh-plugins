@@ -4,10 +4,9 @@
 // DSH has no public API for this, so the selectors below are the plugin's only
 // contact with its DOM; when they stop matching, the bar finds nothing.
 //
-// Folded transcript content (completed Turn steps, reasoning, tool output) is
-// rendered with `hidden="until-found"` and expands on `beforematch`, the
-// mechanism a browser's own find uses. Revealing here follows the HTML
-// algorithm for it: fire `beforematch`, drop the attribute, open closed
+// Folded turn processes are rendered with `hidden="until-found"` and expand on
+// `beforematch`, the mechanism a browser's own find uses. Revealing here follows
+// the HTML algorithm for it: fire `beforematch`, drop the attribute, open closed
 // <details> ancestors.
 
 /** The main column's transcript; nested `[data-chat-flow]` groups come after it in document order. */
@@ -82,6 +81,21 @@ function closedDetails(element: Element): boolean {
   return parent instanceof HTMLDetailsElement && !parent.open && element.localName !== 'summary';
 }
 
+/**
+ * Screen-reader-only status labels (e.g. `.visuallyHidden` "运行中" / "失败" on tool rows):
+ * 1px × 1px clipped boxes. Does NOT inspect `aria-hidden` so visible `.katex-html` stays searchable.
+ */
+function screenReaderClipped(element: Element, style: CSSStyleDeclaration): boolean {
+  if (element.classList.contains('sr-only')) return true;
+  const width = parseFloat(style.width);
+  const height = parseFloat(style.height);
+  if (!(width > 0 && width <= 1 && height > 0 && height <= 1)) return false;
+  return style.overflowX === 'hidden' || style.overflowY === 'hidden'
+    || style.overflowX === 'clip' || style.overflowY === 'clip'
+    || (style.clip !== '' && style.clip !== 'auto')
+    || (style.clipPath !== '' && style.clipPath !== 'none');
+}
+
 /** Classifies matches during one search; cached per element, so build one per search. */
 export class Visibility {
   private readonly memo = new Map<Element, Reach>();
@@ -98,10 +112,9 @@ export class Visibility {
   private ofNode(node: Node): Reach {
     const parent = node.parentElement;
     if (parent === null) return 'gone';
-    if (parent.checkVisibility(VISIBLE)) return 'shown';
-    // Not drawn: folded content can be revealed, anything else (display: none,
-    // visibility: hidden) stays hidden, as it does for the browser's find.
-    return this.of(parent) === 'folded' ? 'folded' : 'gone';
+    const reach = this.of(parent);
+    if (reach !== 'shown') return reach;
+    return parent.checkVisibility(VISIBLE) ? 'shown' : 'gone';
   }
 
   private of(element: Element): Reach {
@@ -110,10 +123,17 @@ export class Visibility {
     let reach: Reach;
     const parent = element.parentElement;
     const above = element === this.root || parent === null ? 'shown' : this.of(parent);
-    if (above === 'gone') reach = 'gone';
-    else if (element.getAttribute('hidden') === 'until-found' || closedDetails(element)) reach = 'folded';
-    else if (element.hasAttribute('hidden') || getComputedStyle(element).display === 'none') reach = 'gone';
-    else reach = above;
+    if (above === 'gone') {
+      reach = 'gone';
+    } else if (element.getAttribute('hidden') === 'until-found' || closedDetails(element)) {
+      reach = 'folded';
+    } else {
+      const style = getComputedStyle(element);
+      reach = element.hasAttribute('hidden') || style.display === 'none' || style.visibility === 'hidden'
+        || screenReaderClipped(element, style)
+        ? 'gone'
+        : above;
+    }
     this.memo.set(element, reach);
     return reach;
   }

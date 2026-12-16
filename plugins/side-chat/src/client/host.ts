@@ -112,12 +112,20 @@ export interface SessionReference {
   release(): void;
 }
 
+export interface SessionSummary {
+  readonly blank?: boolean;
+  readonly origin?: string;
+}
+
 export interface SessionsService {
-  readonly list: Store<{ readonly byId: Readonly<Record<string, { readonly blank?: boolean } | undefined>> }>;
-  /** 不传 `atSeq` 时截取最近一次完成的轮次；`onCreated` 在改标题前拿到子会话 id。 */
+  readonly list: Store<{ readonly byId: Readonly<Record<string, SessionSummary | undefined>> }>;
+  /** 解析已知的子智能体地址；普通主会话返回 undefined。 */
+  subagentAddress?(sessionId: string): unknown;
+  /** 不传 `atSeq` 时截取最近一次完成的轮次；`origin: 'side'` 标记为侧边会话；`onCreated` 在改标题前拿到子会话 id。 */
   fork(options: {
     readonly sessionId: string;
     readonly increaseTitle?: boolean;
+    readonly origin?: 'side';
     readonly onCreated?: (childId: string) => void;
   }): Promise<string>;
   retain(sessionId: string, options: { readonly source: string }): SessionReference;

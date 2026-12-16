@@ -1,10 +1,11 @@
-import type { Binding, ClientContext, InputState, Observable, ReferenceSource, SessionScope } from './host.ts';
+import type { Binding, ClientContext, InputState, Observable, ReferenceSource, SessionScope, Translate } from './host.ts';
+import { capture } from './anchors.ts';
 import { AppearanceStore, type Appearance } from './appearance.ts';
 import { Highlights } from './highlights.ts';
 import { installSelection } from './selection.ts';
 import { AnnotationStore } from './storage.ts';
 import { MAX_ITEMS, MAX_NOTE, type Annotation } from './model.ts';
-import { CHIP_SOURCE, annotationBlock, annotationChip, attachedIds, chipSpan, chipText, parseChipRef } from './composer.ts';
+import { CHIP_SOURCE, annotationBlock, annotationChip, attachedIds, chipRef, chipSpan, chipText, parseChipRef, resolveQuoteSpans } from './composer.ts';
 
 import { floatingCard, type CardAnchor } from './floating.ts';
 export interface Snapshot {
@@ -44,22 +45,21 @@ export class Controller {
   private floating: ReturnType<typeof floatingCard>;
   private anchor: CardAnchor = { range: null, x: 24, y: 64 };
   private drafts = new Map<string, { item: Annotation; note: string }>();
+  private nativeSelectionReady = false;
+  private t: Translate;
 
   constructor(private ctx: ClientContext, host: HTMLElement) {
+    this.t = ctx.locale.bind('dsh-local-annotation');
     this.floating = floatingCard(host, () => this.close());
-    this.selection = installSelection(() => this.state.sessionId, (item, range) => {
-      this.anchor = { range, x: 24, y: 64 };
-      if (this.state.loading) return;
-      if (this.state.pending) { this.showItem(this.state.pending); return; }
-      if (this.state.items.length >= MAX_ITEMS) { this.error(new Error(`每个会话最多 ${MAX_ITEMS} 条批注。`)); this.showError(); return; }
-      if (this.pendingBySession.size >= 8 && !this.pendingBySession.has(item.sessionId)) {
-        this.error(new Error('已有 8 个会话保留未保存批注，请先保存或取消其中一条。')); this.showError(); return;
-      }
-      this.pendingBySession.set(item.sessionId, item);
-      this.patch({ pending: item, error: '', card: { item, editing: true } });
-      this.paint();
-      this.floating.show(this.anchor);
-    }, error => { this.error(error); this.showError(); });
+    this.selection = installSelection(
+      () => this.state.sessionId,
+      (selected, sessionId) => this.annotateSelection(selected, sessionId),
+      {
+        nativeHandled: (selected, sessionId) => this.isNativeSelectionHandled(selected, sessionId),
+        labels: () => ({ label: this.t('selection.annotate'), title: this.t('selection.annotateTitle') }),
+      },
+    );
+    this.disposers.push(ctx.locale.subscribe(() => this.selection.syncLabels()));
     const click = (event: MouseEvent) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
         || !(event.target instanceof Element) || event.target.closest('a,button,input,textarea,[contenteditable="true"],[data-local-annotation-card]')) return;
@@ -151,11 +151,59 @@ export class Controller {
     if (!this.anchor.range?.endContainer.isConnected) this.anchor = { range: null, x: Math.min(window.innerWidth / 2, 480), y: 80 };
     this.floating.show(this.anchor);
   }
+  setNativeSelectionReady(ready: boolean): void {
+    this.nativeSelectionReady = ready;
+    if (ready && document.querySelector('[data-selection-action-bar]')) this.selection.hide();
+  }
+  private isNativeSelectionHandled(selected: Range, sessionId: string): boolean {
+    if (document.querySelector('[data-selection-action-bar]') !== null) return true;
+    if (!this.nativeSelectionReady) return false;
+    const sourceEl = (node: Node): HTMLElement | null =>
+      (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>('[data-text-interaction-source]') ?? null;
+    const startSource = sourceEl(selected.startContainer);
+    const endSource = sourceEl(selected.endContainer);
+    if (!startSource || startSource !== endSource) return false;
+    const conversation = startSource.closest<HTMLElement>('[data-conversation-session]');
+    if (!conversation || conversation.getAttribute('data-conversation-session') !== sessionId) return false;
+    return conversation.querySelector('[data-text-interaction-surface]') !== null
+      && conversation.querySelector('[data-composer-input][contenteditable="true"]') !== null;
+  }
+  annotateSelection(selected: Range, sessionId: string): boolean {
+    if (sessionId !== this.state.sessionId || !selected.startContainer.isConnected) return false;
+    this.selection.hide();
+    try {
+      const range = selected.cloneRange();
+      const item = capture(range, sessionId);
+      if (!item) throw new Error('这段选区无法批注，请只选择同一条回复或同一个文件里的正文。');
+      this.anchor = { range, x: 24, y: 64 };
+      if (this.state.loading) return false;
+      if (this.state.pending) { this.openItem(this.state.pending); return true; }
+      if (this.state.items.length >= MAX_ITEMS) { this.error(new Error(`每个会话最多 ${MAX_ITEMS} 条批注。`)); this.showError(); return false; }
+      if (this.pendingBySession.size >= 8 && !this.pendingBySession.has(item.sessionId)) {
+        this.error(new Error('已有 8 个会话保留未保存批注，请先保存或取消其中一条。')); this.showError(); return false;
+      }
+      this.pendingBySession.set(item.sessionId, item);
+      this.patch({ pending: item, error: '', card: { item, editing: true } });
+      this.paint();
+      this.floating.show(this.anchor);
+      return true;
+    } catch (error) {
+      this.error(error);
+      this.showError();
+      return false;
+    }
+  }
+  openItem(item: Annotation): void {
+    if (item.sessionId !== this.state.sessionId) return;
+    this.highlights.locate(item);
+    this.showItem(item);
+  }
   showItem(item: Annotation): void {
     if (item.sessionId !== this.state.sessionId) return;
     const base = this.drafts.get(this.draftKey(item))?.item ?? item;
     this.patch({ card: { item: base, editing: true }, error: '' });
-    this.anchor = { ...this.anchor, range: this.highlights.range(item) };
+    const range = this.highlights.range(item);
+    this.anchor = range ? { ...this.anchor, range } : { range: null, x: Math.min(window.innerWidth / 2, 480), y: 80 };
     this.floating.show(this.anchor);
   }
   private draftKey(item: Annotation): string { return JSON.stringify([item.sessionId, item.id]); }
@@ -201,10 +249,11 @@ export class Controller {
     try {
       await this.store.remove(item.sessionId, item.id, item.updatedAt);
       this.drafts.delete(this.draftKey(item));
+      this.sent.delete(chipRef(item));
       if (this.state.card?.item?.id === item.id) this.close();
       if (item.sessionId === this.state.sessionId) {
         this.patch({ error: '' });
-        if (!this.detach(item)) this.error(new Error(`批注 ${item.number} 已删除，但输入框里的引用未能移除，请手动删除。`));
+        if (!this.detach(item)) this.error(new Error(`批注 ${item.number} 已删除，但输入框里的引用未能移除，请手动删除（不删除也不会阻塞发送）。`));
         await this.refresh(item.sessionId);
       }
     } catch (error) { if (item.sessionId === this.state.sessionId) this.error(error); throw error; }
@@ -219,6 +268,7 @@ export class Controller {
       const key = parseChipRef(ref);
       const item = key?.sessionId === session.sessionId ? this.state.items.find(value => value.id === key.id) : undefined;
       if (!item) return false;
+      this.highlights.locate(item);
       this.showItem(item);
       return true;
     },
@@ -228,16 +278,17 @@ export class Controller {
     },
   };
 
-  /** Resolve one chip at submit time, then clear the sent annotation. */
+  /** Resolve one chip at submit time, then clear the sent annotation; deleted/missing rows degrade safely to ''. */
   private async serialize(ref: string): Promise<string> {
     const key = parseChipRef(ref);
-    if (!key) throw new Error('批注引用无效，请从输入框删除后重试。');
-    const item = (await this.store.list(key.sessionId)).find(value => value.id === key.id);
-    if (!item) {
-      const sent = this.sent.get(ref);
-      if (sent !== undefined) return sent;
-      throw new Error('有一条批注已被删除，请从输入框删除它的引用后再发送。');
+    if (!key) return '';
+    let item: Annotation | undefined;
+    try {
+      item = (await this.store.list(key.sessionId)).find(value => value.id === key.id);
+    } catch (error) {
+      console.error('读取批注失败，已忽略该引用以免阻塞发送', error);
     }
+    if (!item) return this.sent.get(ref) ?? '';
     const block = annotationBlock(item);
     if (!this.sent.has(ref) && this.sent.size >= SENT_CACHE) this.sent.delete(this.sent.keys().next().value!);
     this.sent.set(ref, block);
@@ -277,27 +328,49 @@ export class Controller {
     } catch (error) { this.error(error); return false; }
   }
 
-  /** Remove this annotation's chips from the composer; returns whether none remain. */
+  /** Remove this annotation's chips from the composer; aborts immediately on any offset mismatch without touching draft text. */
   detach(item: Annotation): boolean {
     try {
       const composer = this.composer(item.sessionId);
       if (!composer) return true;
       const { binding, scope } = composer;
       let input: InputState | undefined = composer.input;
-      for (let guard = 0; input && guard < MAX_ITEMS; guard++) {
-        const chip = input.occurrences.find(occurrence => occurrence.source === CHIP_SOURCE
-          && parseChipRef(occurrence.ref)?.id === item.id);
-        if (!chip) return true;
-        if (input.phase !== 'plain' || input.claim !== undefined) throw new Error('输入框正在提交或处于命令模式，暂时无法移除批注引用。');
-        const span = chipSpan(input, chip);
+      const matching = (state: InputState) => state.occurrences.filter(
+        occurrence => occurrence.source === CHIP_SOURCE && parseChipRef(occurrence.ref)?.id === item.id,
+      );
+      let matches = matching(input);
+      if (!matches.length) return true;
+      const maxPasses = Math.min(matches.length, 8);
+      for (let pass = 0; pass < maxPasses && matches.length > 0; pass++) {
+        if (!input || input.phase !== 'plain' || input.claim !== undefined) {
+          throw new Error('输入框正在提交或处于命令模式，暂时无法移除批注引用。');
+        }
+        const chip = matches[0]!;
+        const quotes = resolveQuoteSpans(item.sessionId, input, binding.props.inputActions);
+        if (quotes === null) {
+          throw new Error('输入框含无法对齐的引用块，为保护草稿未自动移除批注引用，请手动删除。');
+        }
+        const span = chipSpan(input, chip, quotes);
+        if (!span) {
+          throw new Error('批注引用位置无法校验，为保护草稿未自动移除，请手动删除。');
+        }
         if (scope.bail(scope, 'slash/input-insert-text', { text: '', span: { ...span, draftRev: input.draftRev } }) !== true) {
           throw new Error('输入框正在更新，未能移除批注引用；请稍后重试。');
         }
         const next = binding.hooks.input?.getSnapshot();
-        if (next?.draftRev === input.draftRev) return true;
+        if (!next || next.draftRev === input.draftRev) {
+          throw new Error('批注引用未能移除，请手动删除。');
+        }
+        const nextMatches = matching(next);
+        const stillPresent = (chip.occurrenceId !== undefined && nextMatches.some(o => o.occurrenceId === chip.occurrenceId))
+          || nextMatches.length >= matches.length;
+        if (stillPresent) {
+          throw new Error('批注引用未能精确移除，已中止自动删除以免影响草稿，请手动删除。');
+        }
         input = next;
+        matches = nextMatches;
       }
-      return true;
+      return matches.length === 0;
     } catch (error) { this.error(error); return false; }
   }
 

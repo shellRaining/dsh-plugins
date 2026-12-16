@@ -105,7 +105,7 @@ export function extractEvents(state: ExtractState, events: readonly LogEvent[], 
           for (const text of textBlocks(data.content)) push(state.promptSeen ? 'user' : 'first', event, text);
           state.promptSeen = true;
           state.lastPrompt = Math.max(state.lastPrompt, event.time);
-        } else if (kind === 'agent-message' || kind === 'subagent-settled') {
+        } else if (kind === 'agent-message' || kind === 'subagent-settled' || kind === 'subagent-report') {
           for (const text of textBlocks(data.content)) push('subagent', event, text);
         }
         break;

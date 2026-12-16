@@ -1,14 +1,15 @@
 import * as React from "react";
-import type { ClientContext, MarkProps } from "./host";
+import type { ClientContext, HeroFrameProps, MarkProps } from "./host";
 const h = React.createElement;
 
 /**
  * shellRaining brand occupants for the Harness Web client.
  *
- * Occupies three shipped slots that otherwise hold the official fish mark:
- *   - sidebar.brand.mark          (24px box, expanded brand row + collapsed rail)
- *   - sidebar.brand.name          (expanded wordmark beside the mark)
+ * Occupies four shipped slots that otherwise hold official brand artwork:
+ *   - sidebar.brand.mark           (24px box, expanded brand row + collapsed rail)
+ *   - sidebar.brand.name           (expanded wordmark beside the mark)
  *   - conversation.hero.brand.mark (34px box, blank-session headline)
+ *   - conversation.hero.frame      (id: "pixel-whale", suppresses official home whale canvas)
  *
  * Presentation is a soft Victor Mono italic wordmark rather than the Neovim
  * dashboard's ASCII pixel art: the banner reads as type at any size, inherits
@@ -104,10 +105,13 @@ const GLYPH_DATA = {
   ],
 };
 
-/** Inject a stylesheet once per document. Safe to call at any boot stage. */
+const STYLE_ID = "dsh-shellraining-brand-styles";
+let stylesActive = false;
+
+/** Inject a stylesheet once per document while active. Safe to call at any boot stage. */
 function ensureStyles() {
-	const id = "dsh-shellraining-brand-styles";
-	if (document.getElementById(id) !== null) return;
+	if (!stylesActive || typeof document === "undefined") return;
+	if (document.getElementById(STYLE_ID) !== null) return;
 
 	// This bundle is marked `immediately`, so its factory can run before the
 	// document has a <head> (and, in tests, with no document at all).
@@ -118,7 +122,7 @@ function ensureStyles() {
 	if (host === undefined || host === null) return;
 
 	const style = document.createElement("style");
-	style.id = id;
+	style.id = STYLE_ID;
 	style.textContent = `
 /* Hide the hero's own headline and "Preview" badge, leaving only our mark.
    These strings (hero.headline / hero.preview) are rendered by the
@@ -675,5 +679,25 @@ export const apply = (ctx: ClientContext) => {
 		),
 	);
 
-	ensureStyles();
+	ctx.slots.inject("conversation.hero.frame", () =>
+		ctx.slots.register(
+			{
+				name: "conversation.hero.frame",
+				id: "pixel-whale",
+				priority: SHADOW_PRIORITY,
+			},
+			({ children }: HeroFrameProps) => children,
+		),
+	);
+
+	ctx.effect(() => {
+		stylesActive = true;
+		ensureStyles();
+		return () => {
+			stylesActive = false;
+			if (typeof document !== "undefined") {
+				document.getElementById(STYLE_ID)?.remove();
+			}
+		};
+	}, `${name}: styles`);
 };

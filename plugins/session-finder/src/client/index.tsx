@@ -6,13 +6,13 @@ import { PACKAGE_NAME, ROW_ID, type SessionHit, type Snippet } from '../shared/p
 import { api } from './api.ts';
 import type { ClientContext, SyncedConfig } from './host.ts';
 import { dictionaries, NS } from './locale.ts';
-import { locate } from './locate.ts';
+import { locateInChat } from './locate.ts';
 import { Palette } from './palette.tsx';
 import { SettingsPage, settingsController } from './settings.tsx';
 import { ValueStore, type FinderState } from './store.ts';
 
 export const name = PACKAGE_NAME;
-export const inject = ['slots', 'locale', 'workspaces', 'uiWorkspace', 'shortcuts', 'configForms'];
+export const inject = ['slots', 'locale', 'workspaces', 'uiWorkspace', 'sessions', 'shortcuts', 'configForms'];
 
 const COMMAND_ID = 'session-finder.open';
 
@@ -36,11 +36,13 @@ export function apply(ctx: ClientContext, config: SyncedConfig = {}): void {
   const open = (hit: SessionHit, snippet: Snippet | undefined, archived: boolean): void => {
     close();
     const go = (): void => {
+      locating?.abort();
       ctx.uiWorkspace.openSession(hit.sessionId);
       // A subagent snippet lives in another Session's transcript; only the root opens.
-      if (snippet !== undefined && snippet.sessionId === hit.sessionId) {
+      // Empty locateText means an opening-prompt placeholder (recents or title-only match), not a transcript hit.
+      if (snippet !== undefined && snippet.sessionId === hit.sessionId && snippet.locateText !== '') {
         locating = new AbortController();
-        locate(snippet.turn, snippet.locateText, snippet.locateAnchor, locating.signal);
+        locateInChat(hit.sessionId, snippet, locating.signal, ctx.sessions);
       }
     };
     if (!archived) {

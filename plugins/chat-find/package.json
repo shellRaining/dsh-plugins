@@ -1,8 +1,8 @@
 {
   "name": "@shellraining/dsh-chat-find",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
-  "description": "像浏览器的 Ctrl+F 一样在当前会话里查找：高亮全部命中、显示计数、逐条跳转，收起的步骤和思考过程也能搜到并自动展开。",
+  "description": "像浏览器的 Ctrl+F 一样在当前会话里查找：高亮全部命中、显示计数、逐条跳转，收起的轮次过程可自动展开检索步骤标题，单条思考正文与工具输出展开后可检索。",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -41,6 +41,7 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-shortcuts",
         "@deepseek-ai/dsh-api-session-controller"

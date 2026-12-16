@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-side-chat",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "用 /side 派生当前会话并在右侧栏打开，关闭标签即归档。",
   "main": "./lib/index.js",
@@ -22,7 +22,7 @@
     "build": "pnpm run typecheck && node build.ts"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=24.9.0",
     "dsh": ">=0.2.3-alpha.2 <0.4.0"
   },
   "devDependencies": {
@@ -38,6 +38,10 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-ui-subagent",
         "@deepseek-ai/dsh-client-locale",

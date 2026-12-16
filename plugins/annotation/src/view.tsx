@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type CSSProperties } from 'react';
+import { sourceOf } from './anchors.ts';
 import type { Controller } from './controller.ts';
+import type { SelectionActionOwnerProps, Translate } from './host.ts';
 import { MAX_NOTE, type Annotation } from './model.ts';
 import { COLORS, ICONS, STROKES, ink, type Appearance } from './appearance.ts';
 
@@ -107,10 +109,54 @@ export function ComposerStatus({ controller, sessionId }: { controller: Controll
     <button type="button" className="dla-chip" aria-expanded={open} onClick={() => setOpen(value => !value)}>批注 ×{items.length}</button>
     {open ? <div className="dla-preview" role="region" aria-label="本条消息附带的批注">
       {items.map(item => <div className="dla-preview-item" key={item.id}>
-        <button type="button" className="dla-summary" onClick={() => { setOpen(false); controller.showItem(item); }}><span className="dla-number" data-digits={String(item.number).length}><span>{item.number}</span></span>{brief(item.text, 100)}{item.note ? <span className="dla-preview-note">{brief(item.note, 60)}</span> : null}</button>
+        <button type="button" className="dla-summary" onClick={() => { setOpen(false); controller.openItem(item); }}><span className="dla-number" data-digits={String(item.number).length}><span>{item.number}</span></span>{brief(item.text, 100)}{item.note ? <span className="dla-preview-note">{brief(item.note, 60)}</span> : null}</button>
         <button type="button" className="dla-icon dla-danger" title="从本条消息移除" aria-label={`从输入框移除批注 ${item.number}`} onClick={() => { controller.detach(item); }}><Close /></button>
       </div>)}
       {state.error ? <p className="dla-error" role="alert">{state.error}</p> : null}
     </div> : null}
   </div>;
+}
+
+function canAnnotateMessageSelection(sessionId: string): boolean {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  const selected = selection.getRangeAt(0);
+  const start = sourceOf(selected.startContainer, sessionId);
+  const end = sourceOf(selected.endContainer, sessionId);
+  return start !== null && end !== null && start.root === end.root && start.source.kind === 'message';
+}
+
+/** Secondary pill button inside DSH's native `conversation.chat.selection-actions` bar. */
+export function SelectionAction({ controller, sessionId, readText, clearSelection, dismiss, t }: {
+  controller: Controller;
+  sessionId: string;
+} & SelectionActionOwnerProps & { t: Translate }) {
+  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const [eligible, setEligible] = useState(() => sessionId === state.sessionId && canAnnotateMessageSelection(sessionId));
+  useEffect(() => {
+    const sync = () => {
+      setEligible(sessionId === controller.getSnapshot().sessionId && canAnnotateMessageSelection(sessionId));
+    };
+    sync();
+    document.addEventListener('selectionchange', sync);
+    return () => { document.removeEventListener('selectionchange', sync); };
+  }, [controller, sessionId, state.sessionId]);
+  if (!eligible) return null;
+  const label = t('selection.annotate');
+  return <button
+    type="button"
+    className="dla-selection-action"
+    data-local-annotation-selection-action=""
+    title={t('selection.annotateTitle')}
+    aria-label={label}
+    onPointerDown={event => { event.preventDefault(); }}
+    onClick={() => {
+      if (readText() === null) { dismiss(); return; }
+      const selection = window.getSelection();
+      if (!selection?.rangeCount || selection.isCollapsed) { dismiss(); return; }
+      const selected = selection.getRangeAt(0).cloneRange();
+      if (controller.annotateSelection(selected, sessionId)) clearSelection();
+      dismiss();
+    }}
+  >{label}</button>;
 }

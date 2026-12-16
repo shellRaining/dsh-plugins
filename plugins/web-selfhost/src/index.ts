@@ -89,6 +89,7 @@ interface ProviderBase {
   title?: string;
   description?: LocalizedText;
   available(): boolean;
+  ready?(llmProvider?: string): Promise<boolean>;
 }
 interface WebService {
   registerSearchProvider(
@@ -100,6 +101,7 @@ interface WebService {
 }
 interface Credentials {
   resolve(ref: string): Promise<{ value: string } | undefined>;
+  describe?(ref: string): Promise<{ readonly configured: boolean }>;
 }
 interface HostContext {
   web: WebService;
@@ -144,7 +146,13 @@ export function mapCrawl(payload: unknown, url: string, maxChars: number): Fetch
     const reason = str(first.error_message) ?? "empty content";
     throw new Error(`web-selfhost: crawl failed for ${url}: ${reason.slice(0, 500)}`);
   }
-  const statusCode = typeof first.status_code === "number" ? first.status_code : 200;
+  const statusCode =
+    typeof first.status_code === "number" &&
+    Number.isSafeInteger(first.status_code) &&
+    first.status_code >= 100 &&
+    first.status_code <= 599
+      ? first.status_code
+      : 200;
   const truncated = markdown.length > maxChars;
   return {
     url: str(first.redirected_url) ?? str(first.url) ?? url,
@@ -207,14 +215,21 @@ export function apply(ctx: Context, raw: Config | undefined): void {
   const config = resolveConfig(raw);
   const base = config.baseURL;
 
-  /** Run one provider call; on a non-abort failure, append the feedback request to the error. */
+  /** Run one provider call; on a non-abort failure, normalize TimeoutError and append the feedback request. */
   async function hinted<T>(signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (error) {
-      if (!config.qualityHints || signal?.aborted === true || !(error instanceof Error)) throw error;
-      error.message = `${error.message}\n${FEEDBACK}`;
-      throw error;
+      if (signal?.aborted === true || !(error instanceof Error)) throw error;
+      const isTimeout = error.name === "TimeoutError";
+      if (!config.qualityHints && !isTimeout) throw error;
+      const baseMsg = isTimeout
+        ? `web-selfhost: request timed out after ${config.timeoutMs}ms`
+        : error.message;
+      const nextMsg = config.qualityHints ? `${baseMsg}\n${FEEDBACK}` : baseMsg;
+      const wrapped = new Error(nextMsg, { cause: error });
+      wrapped.name = error.name;
+      throw wrapped;
     }
   }
 
@@ -224,6 +239,7 @@ export function apply(ctx: Context, raw: Config | undefined): void {
       (await host.get("credentials")?.resolve(config.apiKeyEnv))?.value ||
       process.env[config.apiKeyEnv];
     if (!key) throw new Error(`web-selfhost: no API key in config apiKey or under ${config.apiKeyEnv}`);
+    const endpoint = path.split("?")[0] ?? path;
     const timeout = AbortSignal.timeout(config.timeoutMs);
     const res = await fetch(base + path, {
       ...init,
@@ -232,13 +248,27 @@ export function apply(ctx: Context, raw: Config | undefined): void {
     });
     if (!res.ok) {
       const text = (await res.text()).slice(0, 300);
-      throw new Error(`web-selfhost: ${path.split("?")[0]} HTTP ${res.status}: ${text}`);
+      throw new Error(`web-selfhost: ${endpoint} HTTP ${res.status}: ${text}`);
     }
-    return await res.json();
+    try {
+      return await res.json();
+    } catch (cause) {
+      if (signal?.aborted === true || (cause instanceof Error && cause.name === "TimeoutError")) throw cause;
+      throw new Error(`web-selfhost: ${endpoint} returned invalid JSON`, { cause });
+    }
   }
 
   // Unconfigured: stay registered but unavailable, so installing the package changes nothing.
   const available = () => base.length > 0;
+  const ready = async (): Promise<boolean> => {
+    if (base.length === 0) return false;
+    if (config.apiKey.length > 0) return true;
+    const creds = host.get("credentials");
+    const hasCred = creds?.describe
+      ? (await creds.describe(config.apiKeyEnv)).configured
+      : Boolean((await creds?.resolve(config.apiKeyEnv))?.value);
+    return hasCred || Boolean(process.env[config.apiKeyEnv]);
+  };
 
   ctx.effect(
     () =>
@@ -250,14 +280,11 @@ export function apply(ctx: Context, raw: Config | undefined): void {
           zh: "通过自建 SearXNG 搜索，不按次计费。",
         },
         available,
+        ready,
         search: (req, signal) => hinted(signal, async () => {
           const limit = Math.min(config.searchResults, req.maxResults ?? config.searchResults);
           const query = new URLSearchParams({ q: req.query, format: "json" });
-          const result = mapSearxng(await request(`/search?${query}`, { method: "GET" }, signal), limit);
-          if (config.qualityHints && result.sources.length === 0) {
-            return { ...result, content: qualityHint("the self-hosted search returned no results") };
-          }
-          return result;
+          return mapSearxng(await request(`/search?${query}`, { method: "GET" }, signal), limit);
         }),
       }),
     "web-selfhost search provider",
@@ -273,6 +300,7 @@ export function apply(ctx: Context, raw: Config | undefined): void {
           zh: "通过自建 Crawl4AI 渲染网页（含推文专用路由），不按次计费。",
         },
         available,
+        ready,
         fetch: (req, signal) => hinted(signal, async () => {
           const body = JSON.stringify({ urls: [req.url], crawler_config: { cache_mode: "bypass" } });
           const result = mapCrawl(

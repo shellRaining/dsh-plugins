@@ -16,8 +16,8 @@ DSH 桌面版没有页内查找，按 ⌘F 没有任何反应，这个插件把�
 
 - 不区分大小写和全半角（Unicode NFKC），`ＡＢＣ`、`abc`、`ABC` 互相能搜到。
 - 搜的是页面上渲染出来的文字，不是 Markdown 原文。同一个段落、列表项或代码块里的文字连起来匹配，被粗体、链接、行内代码隔开的短语也能搜到；不同段落之间不拼接。
-- 收起的步骤也搜。DSH 收起已完成的步骤和思考过程时，文字仍留在页面上，只是标成 `hidden="until-found"`，这是专门给浏览器查找用的机制：跳到这类命中时，插件照浏览器的做法触发 `beforematch`，DSH 自己展开对应的步骤，然后滚过去。关着的 `<details>` 也会打开。工具卡片的详细参数和输出要点开才渲染，展开之前搜不到。
-- 被 `display: none`、`visibility: hidden` 藏起来的文字不算，和浏览器一致。
+- 收起的轮次过程也搜。DSH 收起已完成的轮次过程时，步骤行仍留在页面上并标成 `hidden="until-found"`（专门给浏览器查找用的机制）：能检索其中的步骤标题、摘要以及已展开的内容，跳到这类命中时插件照浏览器的做法触发 `beforematch`，DSH 自动展开对应的轮次过程并滚过去；关着的 `<details>` 也会打开。单条未展开的思考正文以及工具卡片的详细参数、输出要点开才渲染，展开后即可检索。
+- 被 `display: none`、`visibility: hidden` 藏起来的文字和 `1px × 1px` 裁剪的无障碍状态标签不算，肉眼可见的数学公式（`.katex-html`）照常可搜。
 - 只搜主对话区里的对话视图，不搜侧栏、右栏、输入框草稿和会话标题；切到轨迹视图时没有结果。
 - 最多统计 2000 个命中，超出时计数显示为 `2000+`。
 
@@ -49,7 +49,7 @@ pnpm --filter @shellraining/dsh-chat-find build
 
 ## 实现与兼容性
 
-依据 DSH `0.2.3-alpha.2` 的源码实现，并按 `0.3.0-rc.1` 核对过。用到的宿主服务集中在 [src/client/host.ts](src/client/host.ts)，对话页面的选择器都在 [src/client/page.ts](src/client/page.ts)：
+依据 DSH `0.2.3-alpha.2` 的源码实现，并按 `0.3.0-rc.3` 核对过。用到的宿主服务集中在 [src/client/host.ts](src/client/host.ts)，对话页面的选择器都在 [src/client/page.ts](src/client/page.ts)：
 
 | 依赖 | 用途 |
 | --- | --- |

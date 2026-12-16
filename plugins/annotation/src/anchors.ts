@@ -2,7 +2,7 @@ import { MAX_TEXT, type Annotation, type Source } from './model.ts';
 
 export const MESSAGE = '[data-chat-flow-kind="assistant-step"][data-chat-anchor-key]';
 export const FILE_TEXT = '[data-document-markdown], [data-textpreview-plain], [data-code-preview] [data-code-block-content]';
-const EXCLUDED = 'input,textarea,select,[contenteditable="true"],[hidden],[aria-hidden="true"],[data-code-block-banner],[data-turn-process-hidden="true"],[data-local-annotation-panel],[data-local-annotation-card],[data-local-annotation-toolbar],[data-local-annotation-markers],[data-local-annotation-status]';
+const EXCLUDED = 'input,textarea,select,[contenteditable="true"],[hidden],[aria-hidden="true"],[data-variant="think"],[data-text-interaction-exclude],.katex-mathml,[data-document-frontmatter],.cm-editor,[data-code-block-banner],[data-turn-process-hidden="true"],[data-local-annotation-panel],[data-local-annotation-card],[data-local-annotation-toolbar],[data-local-annotation-markers],[data-local-annotation-status]';
 const TEXT_BLOCK = 'p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,code';
 const BLOCK = `${TEXT_BLOCK},div,section,article,pre,ul,ol,table,figure`;
 const MAX_SOURCE_TEXT = 2_000_000;
@@ -29,8 +29,10 @@ function excluded(element: Element): boolean {
 export function sourceOf(node: Node, sessionId: string): SourceRoot | null {
   const element = node instanceof Element ? node : node.parentElement;
   if (!element || excluded(element)) return null;
+  if (element.closest('[data-code-preview]') && !element.closest('[data-code-preview] [data-code-block-content]')) return null;
   const file = element.closest<HTMLElement>(FILE_TEXT);
   if (file) {
+    if (file.querySelector('.cm-editor')) return null;
     const preview = file.closest('[data-textpreview-state="text"][data-textpreview-url]');
     const url = preview?.getAttribute('data-textpreview-url') ?? '';
     const match = /^dsh-resource:\/\/file\/session\/([^/]+)\/(.+)$/.exec(url);

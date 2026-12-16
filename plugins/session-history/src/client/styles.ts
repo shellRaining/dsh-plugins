@@ -133,6 +133,7 @@ html[data-platform='darwin'] .shp-root {
 .shp-tab-count { font-size: 12px; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
 
 .shp-search {
+  -webkit-app-region: no-drag;
   box-sizing: border-box;
   display: flex;
   align-items: center;

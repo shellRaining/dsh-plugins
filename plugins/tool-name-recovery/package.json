@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-tool-name-recovery",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "自动还原模型调用中被代理别名污染、丢前缀或轻微拼写漂移的工具名。",
   "keywords": [
     "deepseek-harness",
@@ -36,10 +36,11 @@
     "locale",
     "icon.svg",
     "cordis.patch.yml",
+    "LICENSE",
     "README.md"
   ],
   "engines": {
-    "node": ">=20",
+    "node": ">=24.9.0",
     "dsh": ">=0.2.2-rc.1 <0.4.0"
   },
   "scripts": {
@@ -53,6 +54,11 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "catalog:peers"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "catalog:",

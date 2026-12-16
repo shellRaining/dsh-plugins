@@ -1,5 +1,5 @@
 // The slice of the DSH browser runtime this plugin uses, checked against the
-// 0.2.3-alpha.2 sources. Structural only: no Harness client package is
+// 0.3.0-rc.3 sources. Structural only: no Harness client package is
 // imported at runtime except ui-primitives, which the module table provides.
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { ComponentType } from 'react';
@@ -35,6 +35,28 @@ export interface WorkspacesService {
 export interface UiWorkspaceService {
   openSession(target: string): void;
   unarchiveSession(sessionId: string): Promise<void>;
+}
+
+export interface SessionSnapshot {
+  readonly openState: 'cold' | 'loading' | 'open' | 'error';
+  readonly hasMore?: boolean;
+  readonly loadingOlder?: boolean;
+  readonly historyLoadStatus?: 'idle' | 'loading' | 'pendingConsumption' | 'error';
+}
+
+export interface SessionFace extends Observable<SessionSnapshot> {
+  loadThrough?(seq: number): Promise<void>;
+  loadOlder?(options?: { readonly deferConsumption?: boolean }): Promise<void>;
+  consumeOlder?(): boolean;
+}
+
+export interface SessionBinding {
+  readonly sessionId: string;
+  readonly session: SessionFace;
+}
+
+export interface SessionsService {
+  binding(sessionId: string): SessionBinding | undefined;
 }
 
 export type ShortcutModifier = 'primary' | 'alt' | 'shift';
@@ -81,6 +103,7 @@ export interface ClientContext extends Scope {
   readonly locale: LocaleService;
   readonly workspaces: WorkspacesService;
   readonly uiWorkspace: UiWorkspaceService;
+  readonly sessions: SessionsService;
   readonly shortcuts: ShortcutsService;
   readonly configForms: ConfigForms;
   get(name: 'pluginNavigation'): PluginNavigation | undefined;

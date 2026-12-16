@@ -1,6 +1,6 @@
 # 会话自动命名
 
-根据对话内容自动命名会话，支持自定义标题格式和摘要语言。例如：`<type>：<摘要>`（如 `feat：重命名侧边栏会话标题`），分隔符、摘要语言、触发方式均可配。摘要默认是一句描述性短语；设 `summaryStyle: concise` 后只写一个动词加宾语，如 `refactor：移除 Authorization 请求头`。
+根据对话内容自动命名会话，支持自定义标题格式和摘要语言。例如：`<type>：<摘要>`（如 `feat：重命名侧边栏会话标题`），分隔符、摘要语言、触发方式均可配。摘要默认是一句描述性短语；设 `summaryStyle: concise` 后只写一个动词加宾语，如 `refactor：移除 Authorization 请求头`。未显式指定 `summaryMaxLength` 时，插件会按前缀与分隔符的固定字节开销动态限制摘要长度（英文最多 `40` 字符、`concise` 为 `24` 字符，中文按宿主 `80` UTF-8 字节上限自动折算，如默认 `conventional` 版式下最多 `21` 个汉字），避免长句被宿主截断；默认输出预算 `maxOutputTokens` 为 `4096`，并对推理模型自动选用最低思考档位。完整配置项说明见 [README.zh.md](README.zh.md)。
 
 在 profile 或 home 的 cordis.patch.yml 覆盖配置：
 

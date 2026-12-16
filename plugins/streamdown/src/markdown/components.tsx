@@ -1,5 +1,6 @@
 import {
-  classifyLinkPath, CodeBlock, ImageLightbox, LinkIconMedium, useMarkdownDelegate,
+  classifyLinkPath, DraggableImage, FenceCodeBlock, FenceMathBlock, HoverCard,
+  IconLoadingOutlineRegular, ImageLightbox, LinkIconMedium, useMarkdownDelegate,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { Element, ElementContent } from 'hast';
 import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from 'react';
@@ -29,6 +30,11 @@ export const md = {
   imageButton: 'dsh-sd-image-button',
   fileMention: 'dsh-sd-file-mention',
   fileLink: 'dsh-sd-file-link',
+  fenceSeat: 'dsh-sd-fence-seat',
+  previewName: 'dsh-sd-preview-name',
+  previewFrame: 'dsh-sd-preview-frame',
+  previewImage: 'dsh-sd-preview-image',
+  previewStatus: 'dsh-sd-preview-status',
 } as const;
 
 const INCOMPLETE_LINK = 'streamdown:incomplete-link';
@@ -57,29 +63,33 @@ function useBlockStreaming(): boolean {
 
 function Pre({ node }: HastProps) {
   const env = useMarkdownEnv();
+  const delegate = useMarkdownDelegate();
   const streaming = useBlockStreaming();
-  const code = node?.children.find(
+  const codeElement = node?.children.find(
     (child): child is Element => child.type === 'element' && child.tagName === 'code',
   );
-  const classes = classList(code);
-  const value = hastText(code);
-  const fadeRef = useCodeFade(useStreamdownBlockFade(), value);
-  if (classes.includes('math-display')) return <MathView value={value} display streaming={streaming} />;
+  const classes = classList(codeElement);
+  const raw = hastText(codeElement);
+  const fadeRef = useCodeFade(useStreamdownBlockFade(), raw);
+  if (classes.includes('math-display')) return <MathView value={raw} display streaming={streaming} />;
   const language = classes.find((name) => name.startsWith('language-'))?.slice('language-'.length);
-  if (value === '') return <pre><code className={language === undefined ? undefined : `language-${language}`} /></pre>;
+  if (raw === '') return <pre><code className={language === undefined ? undefined : `language-${language}`} /></pre>;
+  const code = raw.endsWith('\n') ? raw.slice(0, -1) : raw;
   const lang = language === undefined ? undefined : /^[\w-]+/.exec(language)?.[0];
-  if (lang === 'math') return <MathView value={value} display streaming={streaming} />;
-  return (
-    <CodeBlock
-      code={value}
-      lang={lang}
-      streaming={streaming}
-      contentRef={fadeRef}
-      copyLabel={env.labels.code.copyLabel}
-      copiedLabel={env.labels.code.copiedLabel}
-      toolbarLabels={env.labels.code.toolbarLabels}
-    />
-  );
+  const normalizedLang = lang?.toLowerCase() ?? '';
+  if (lang !== undefined && delegate.renderCode !== undefined) {
+    const rawMeta = (codeElement?.data as { meta?: unknown } | undefined)?.meta;
+    const meta = typeof rawMeta === 'string' ? rawMeta : undefined;
+    return (
+      <div ref={fadeRef} className={md.fenceSeat}>
+        {delegate.renderCode({ lang: normalizedLang, code, streaming, meta })}
+      </div>
+    );
+  }
+  const defaultBlock = normalizedLang === 'math' && !streaming
+    ? <FenceMathBlock code={code} />
+    : <FenceCodeBlock lang={lang} code={code} streaming={streaming} labels={env.labels.code} />;
+  return <div ref={fadeRef} className={md.fenceSeat}>{defaultBlock}</div>;
 }
 
 function Code({ node, children }: HastProps) {
@@ -153,15 +163,70 @@ function SafeLink({ href, glyph, children }: { href: string; glyph: boolean; chi
   );
 }
 
-function FileLinkButton({ file, glyph, children }: { file: FileLink; glyph: boolean; children: ReactNode }) {
-  const { openFile } = useMarkdownEnv();
-  const { getTriggerProps } = useMarkdownDelegate();
-  if (openFile === undefined) return <>{children}</>;
+function FileImagePreview({ src, alt, loadingLabel, failedLabel }: {
+  src: string;
+  alt: string;
+  loadingLabel: string;
+  failedLabel: string;
+}) {
+  return <FileImagePreviewInner key={src} src={src} alt={alt} loadingLabel={loadingLabel} failedLabel={failedLabel} />;
+}
+
+function FileImagePreviewInner({ src, alt, loadingLabel, failedLabel }: {
+  src: string;
+  alt: string;
+  loadingLabel: string;
+  failedLabel: string;
+}) {
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   return (
+    <span className={md.previewFrame}>
+      {state !== 'failed' && (
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className={md.previewImage}
+          data-ready={state === 'ready' || undefined}
+          onLoad={() => {
+            setState('ready');
+          }}
+          onError={() => {
+            setState('failed');
+          }}
+        />
+      )}
+      {state !== 'ready' && (
+        <span className={md.previewStatus} role="status">
+          {state === 'loading' && <IconLoadingOutlineRegular size={16} />}
+          <span>{state === 'loading' ? loadingLabel : failedLabel}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+function FileLinkButton({ file, glyph, children }: { file: FileLink; glyph: boolean; children: ReactNode }) {
+  const { openFile: envOpenFile, resolvePath, imageLabels } = useMarkdownEnv();
+  const { openFile: delegateOpenFile, fileImages, getTriggerProps } = useMarkdownDelegate();
+  const [load] = useState(nextImageLoad);
+  const openFile = delegateOpenFile ?? envOpenFile;
+  if (openFile === undefined) return <>{children}</>;
+  const previewable = glyph && classifyLinkPath(file.path) === 'image';
+  const resolved = !previewable
+    ? undefined
+    : fileImages !== undefined
+      ? fileImages.resolve(file.path)
+      : fileMediaUrl(document.baseURI, resolvePath(file.path));
+  const src = resolved === undefined ? undefined : freshImageUrl(resolved, load);
+  const labels = fileImages?.labels ?? imageLabels;
+  const anchor = (
     <button
       type="button"
       className={`${md.fileMention} ${md.fileLink}`}
-      title={file.path}
+      title={src === undefined ? file.path : undefined}
       {...getTriggerProps?.({ kind: 'file', ...file })}
       onClick={() => {
         if (file.line === undefined) openFile(file.path);
@@ -171,6 +236,19 @@ function FileLinkButton({ file, glyph, children }: { file: FileLink; glyph: bool
       {glyph && <LinkIconMedium kind={classifyLinkPath(file.path)} className={md.linkIcon} />}
       {children}
     </button>
+  );
+  if (src === undefined) return anchor;
+  return (
+    <HoverCard
+      inline
+      anchor={anchor}
+      content={(
+        <>
+          <FileImagePreview src={src} alt={file.path} loadingLabel={labels.loading} failedLabel={labels.failed} />
+          <span className={md.previewName}>{file.path.split(/[\\/]/u).pop()}</span>
+        </>
+      )}
+    />
   );
 }
 
@@ -192,59 +270,77 @@ function Anchor({ node, href, children }: HastProps & { href?: string | undefine
 
 function Image({ src, alt }: HastProps & { src?: string | undefined; alt?: string | undefined }) {
   const { resolvePath } = useMarkdownEnv();
+  const { fileImages } = useMarkdownDelegate();
+  const streaming = useBlockStreaming();
   const inLink = useInLink();
   const [load] = useState(nextImageLoad);
   const destination = src ?? '';
-  const file = parseFileLink(destination);
-  const resolved = file === undefined ? undefined : fileMediaUrl(document.baseURI, resolvePath(file.path));
+  const file = streaming ? undefined : parseFileLink(destination);
+  const resolved = file === undefined
+    ? undefined
+    : fileImages !== undefined
+      ? fileImages.resolve(file.path)
+      : fileMediaUrl(document.baseURI, resolvePath(file.path));
   const source = resolved === undefined ? imageSource(destination, load) : freshImageUrl(resolved, load);
   if (source === undefined) return <span className={md.imageAlt}>{alt ?? ''}</span>;
-  return <LoadedImage key={source} src={source} alt={alt ?? ''} destination={destination} preview={!inLink} />;
+  return <LoadedImage key={source} src={source} alt={alt ?? ''} destination={destination} inLink={inLink} />;
 }
 
-function LoadedImage({ src, alt, destination, preview }: { src: string; alt: string; destination: string; preview: boolean }) {
+function LoadedImage({ src, alt, destination, inLink }: { src: string; alt: string; destination: string; inLink: boolean }) {
   const { imageLabels } = useMarkdownEnv();
-  const { getTriggerProps } = useMarkdownDelegate();
+  const { fileImages, getTriggerProps } = useMarkdownDelegate();
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const close = useCallback(() => {
     setOpen(false);
   }, []);
+  const preview = !inLink;
+  const labels = fileImages?.labels ?? imageLabels;
   if (failed) {
-    return <span className={md.imageAlt}>{preview ? `${imageLabels.failed} · ` : ''}{alt || destination}</span>;
+    return <span className={md.imageAlt}>{preview ? `${labels.failed} · ` : ''}{alt || destination}</span>;
   }
   const file = parseFileLink(destination);
   const contextMenuProps = getTriggerProps?.({ kind: 'image', url: src, ...(file === undefined ? {} : { path: file.path }) });
-  const img = (
-    <img
-      className={md.image}
-      src={src}
-      alt={alt}
-      onError={() => {
-        setFailed(true);
-      }}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      {...(preview ? {} : contextMenuProps)}
+  const imageProps = {
+    className: md.image,
+    src,
+    alt,
+    onError: () => {
+      setFailed(true);
+    },
+    loading: 'lazy' as const,
+    decoding: 'async' as const,
+    referrerPolicy: 'no-referrer' as const,
+  };
+  if (!preview) return <img {...imageProps} {...contextMenuProps} />;
+  const localFileName = file?.path.split(/[\\/]/u).at(-1);
+  const urlFileName = destination.split('/').at(-1)?.split(/[?#]/u)[0];
+  const exportName = localFileName || urlFileName || 'image';
+  const img = fileImages === undefined ? (
+    <img {...imageProps} />
+  ) : (
+    <DraggableImage
+      fileDrag={fileImages.fileDrag}
+      {...imageProps}
+      resourceAddress={file === undefined ? undefined : fileImages.resourceAddress?.(file.path)}
+      name={exportName}
     />
   );
-  if (!preview) return img;
   return (
     <>
       <button
         type="button"
         className={md.imageButton}
-        title={imageLabels.open}
+        title={labels.open}
         {...contextMenuProps}
-        aria-label={alt ? `${imageLabels.open}: ${alt}` : imageLabels.open}
+        aria-label={alt ? `${labels.open}: ${alt}` : labels.open}
         onClick={() => {
           setOpen(true);
         }}
       >
         {img}
       </button>
-      {open && <ImageLightbox src={src} alt={alt} labels={imageLabels} onClose={close} contextMenuProps={contextMenuProps} />}
+      {open && <ImageLightbox src={src} alt={alt} labels={labels} onClose={close} contextMenuProps={contextMenuProps} />}
     </>
   );
 }

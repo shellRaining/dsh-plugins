@@ -1,9 +1,7 @@
 /**
  * Visual parity with the host Markdown sheet: ui-primitives
- * `MarkdownText.module.css` 0.2.3-alpha.2 (MIT, Copyright (c) 2026 DeepSeek),
+ * `MarkdownText.module.css` 0.3.0-rc.3 (MIT, Copyright (c) 2026 DeepSeek),
  * body and compact variants, with the CSS-module classes renamed to `dsh-sd-*`.
- * The wide-table scroll defaults follow 0.3.0-rc.1, which moved them into
- * `:where()` so the assistant body rules in chat/styles.ts override them.
  * Inline code stays `display: inline` with cloned box decoration (plugin
  * change) so streamed characters wrap and fade inside the chip.
  * Re-diff this block against the host sheet on every DSH upgrade.
@@ -14,6 +12,9 @@ export const MARKDOWN_CSS = `
   overflow-wrap: anywhere;
   font: var(--dsw-font-markdown-base);
   color: var(--dsw-alias-label-primary);
+  --md-image-gap: 8px;
+  --dsl-markdown-image-half-gap: var(--md-image-gap);
+  --dsl-markdown-paragraph-gap: 16px;
 }
 .dsh-sd-md strong { font-weight: 600; }
 .dsh-sd-md h1 { font: var(--dsw-font-markdown-h1); margin: 32px 0 16px; }
@@ -74,7 +75,7 @@ export const MARKDOWN_CSS = `
 .dsh-sd-md :where(ul, ol) ol li p { display: inline; }
 .dsh-sd-md li > p { margin: 8px 0; }
 .dsh-sd-md li > *:first-child { margin-top: 0; }
-.dsh-sd-md li > *:last-child:not(.md-code-block) { margin-bottom: 0; }
+.dsh-sd-md li > *:last-child:not(.md-code-block, .dsh-sd-fence-seat) { margin-bottom: 0; }
 .dsh-sd-md hr {
   display: block;
   border: none;
@@ -192,9 +193,105 @@ export const MARKDOWN_CSS = `
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 3px;
 }
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))) {
+  --dsl-markdown-image-margin: var(--dsl-markdown-image-half-gap);
+  margin-block: calc(-1 * var(--dsl-markdown-image-half-gap));
+}
+.dsh-sd-md p > .dsh-sd-image-button { margin-block: var(--dsl-markdown-image-margin, 0px); }
+.dsh-sd-md:not(.dsh-sd-md-compact) li > * { --dsl-markdown-paragraph-gap: 8px; }
+.dsh-sd-md:not(.dsh-sd-md-compact) blockquote > * { --dsl-markdown-paragraph-gap: 16px; }
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))):first-child {
+  margin-top: calc(-1 * var(--dsl-markdown-image-half-gap)) !important;
+}
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))):last-child {
+  margin-bottom: calc(-1 * var(--dsl-markdown-image-half-gap)) !important;
+}
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button)))::before,
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button)))::after {
+  content: '';
+  display: inline-block;
+  width: 0;
+  height: calc(1lh + var(--dsl-markdown-image-half-gap));
+}
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button)))::before { vertical-align: bottom; }
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button)))::after { vertical-align: top; }
+.dsh-sd-md:not(.dsh-sd-md-compact) .dsh-sd-table-scroll + p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))) {
+  margin-top: calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap));
+}
+.dsh-sd-md:not(.dsh-sd-md-compact) blockquote:has(+ p > .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(+ p > :not(.dsh-sd-image-button))) {
+  margin-bottom: var(--dsl-markdown-paragraph-gap);
+}
+.dsh-sd-md:not(.dsh-sd-md-compact) p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))):has(+ .dsh-sd-table-scroll) {
+  margin-bottom: calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap));
+}
+.dsh-sd-md:not(.dsh-sd-md-compact) :is(.dsh-sd-fence-seat, .md-code-block) + p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))) {
+  margin-top: max(calc(-1 * var(--dsl-markdown-image-half-gap)), calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap) - 11px));
+}
+.dsh-sd-md li > p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))):has(+ :is(ul, ol)) {
+  margin-bottom: max(calc(-1 * var(--dsl-markdown-image-half-gap)), calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap) - 4px));
+}
+.dsh-sd-md p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))):has(+ p > .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(+ p > :not(.dsh-sd-image-button))) {
+  margin-bottom: calc(var(--dsl-markdown-paragraph-gap) - var(--dsl-markdown-image-half-gap));
+}
+.dsh-sd-md blockquote:has(> p:first-child > .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> p:first-child > :not(.dsh-sd-image-button))),
+.dsh-sd-md li:not(:where(ul, ol) ol li):has(> p:first-child > .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> p:first-child > :not(.dsh-sd-image-button))) {
+  padding-top: 1px;
+}
+.dsh-sd-md blockquote:has(> p:last-child > .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> p:last-child > :not(.dsh-sd-image-button))),
+.dsh-sd-md li:not(:where(ul, ol) ol li):has(> p:last-child > .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> p:last-child > :not(.dsh-sd-image-button))) {
+  padding-bottom: 1px;
+}
+.dsh-sd-md :is(blockquote, li) > p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))):first-child {
+  margin-top: calc(-1 * var(--dsl-markdown-image-half-gap) - 1px) !important;
+}
+.dsh-sd-md :is(blockquote, li) > p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button))):last-child {
+  margin-bottom: calc(-1 * var(--dsl-markdown-image-half-gap) - 1px) !important;
+}
+.dsh-sd-md :where(ul, ol) ol li p > .dsh-sd-image-button { margin-block: 0; }
+.dsh-sd-md :where(ul, ol) ol li p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button)))::before,
+.dsh-sd-md :where(ul, ol) ol li p:has(> .dsh-sd-image-button ~ .dsh-sd-image-button):not(:has(> :not(.dsh-sd-image-button)))::after {
+  content: none;
+}
+.dsh-sd-preview-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 180px;
+  overflow: hidden;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+}
+.dsh-sd-preview-image { width: 100%; height: 100%; min-height: 0; object-fit: contain; opacity: 0; }
+.dsh-sd-preview-image[data-ready] { opacity: 1; }
+.dsh-sd-preview-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dsh-sd-preview-name {
+  display: block;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
 /* Compact reasoning follows the host's secondary typography. */
 .dsh-sd-md-compact {
   max-width: 100%;
+  --md-image-gap: 2px;
+  --dsl-markdown-image-half-gap: var(--md-image-gap);
+  --dsl-markdown-paragraph-gap: 4px;
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
   color: var(--dsw-alias-label-tertiary);
@@ -255,6 +352,10 @@ export const MARKDOWN_CSS = `
   padding-bottom: 1px;
 }
 .dsh-sd-md-compact .katex-display { margin: 4px 0; }
+.dsh-sd-fence-seat { margin: 16px 0; }
+.dsh-sd-fence-seat:not(:last-child) { margin-bottom: 11px; }
+.dsh-sd-md.dsh-sd-md-compact .dsh-sd-fence-seat { margin: 4px 0; }
+.dsh-sd-md .dsh-sd-fence-seat :is(.md-code-block, .katex-display) { margin-block: 0; }
 /* Plugin addition: TeX that has not parsed yet while its block streams. */
 .dsh-sd-math-pending { color: var(--dsw-alias-label-tertiary); white-space: pre-wrap; }
 `;

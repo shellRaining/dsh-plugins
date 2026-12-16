@@ -23,8 +23,8 @@ feat/261022/add dark mode to settings
 
 ## 要求
 
-- dsh `>=0.2.1-rc.2 <0.3.0`
-- Node.js 20 及以上
+- dsh `>=0.2.1-rc.2 <0.4.0`
+- Node.js 24.9 及以上
 
 dsh 同一时间只允许一个异步标题 provider。本包的 bundle 会禁用自带的 `session-title-llm`，不要同时启用别的 provider（比如 all-prompts 那个 bundle）。
 
@@ -66,12 +66,12 @@ dsh plugin --profile web add @shellraining/dsh-session-auto-rename
 | `dateFormat` | `YYMMDD` | 支持 `YYYY`、`YY`、`MM`、`DD`，使用本地时间。 |
 | `dateSource` | `session-created` | `session-created` 使重新生成标题时日期保持不变；`now` 用生成时刻。 |
 | `summaryStyle` | `detailed` | `detailed` 写一句描述性短语；`concise` 只写一个动词加宾语，如 `移除 Authorization 请求头`。 |
-| `summaryMaxLength` | `40`，`concise` 时为 `24` | 摘要最多字符数，既写进 prompt 也对结果强制截断。 |
+| `summaryMaxLength` | `40`（`concise` 为 `24`），并受 80 UTF-8 字节预算约束 | 摘要最多字符数。未显式设置时，同时按非摘要段的 UTF-8 字节开销动态限制摘要预算（如默认 `conventional` 下中文最多 21 字），确保完整落入宿主 80 字节上限；显式设置时按用户配置为准。 |
 | `summaryLanguage` | 跟随用户语言 | 摘要语言，如 `中文`、`English`。 |
 | `automatic` | `first-prompt` | `first-prompt` 只生成一次；`all-prompts` 随新消息重新生成。 |
 | `provider`、`model` | 会话主路由 | 生成标题用的辅助模型，要么都设要么都不设。 |
 | `maxInputChars` | `8000` | 发给模型的用户文本预算：第一条消息加能放下的最新几条，每条最多取 2000 字符。 |
-| `maxOutputTokens` | `2048` | 标题请求的输出 token 上限。 |
+| `maxOutputTokens` | `4096` | 标题请求的输出 token 上限（推理模型会自动选用支持的最低思考档位）。 |
 | `timeoutMs` | `60000` | 标题请求的超时。 |
 
 配置无效时插件在激活阶段报错，并指出字段名。

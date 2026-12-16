@@ -1,11 +1,12 @@
 {
   "name": "@shellraining/dsh-brand",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
@@ -40,6 +41,10 @@
   "publishConfig": {
     "access": "public"
   },
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.1 <0.4.0"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "build": "pnpm run typecheck && node build.ts"
@@ -54,6 +59,8 @@
     "client.js",
     "cordis.patch.yml",
     "icon.png",
-    "locale"
+    "locale",
+    "LICENSE",
+    "README.md"
   ]
 }

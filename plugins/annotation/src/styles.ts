@@ -80,4 +80,11 @@ ${STROKES.map(option => `.dla-stroke-sample[data-stroke='${option.id}'] { ${high
 .dla-sent-card .dla-sent-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); font: var(--dsw-font-xxs-12); }
 .dla-sent-card blockquote { margin: 0; padding: 4px 9px; border-left: 2px solid var(--dsw-alias-border-l2); color: var(--dsw-alias-label-tertiary); font: var(--dsw-font-xxs-12); white-space: pre-wrap; }
 .dla-sent-card p { margin: 6px 0 0; white-space: pre-wrap; }
+.dla-selection-action {
+  padding: 5px 10px; border: 0; border-inline-start: 0.5px solid var(--dsw-alias-border-l3); border-radius: 0;
+  background: transparent; color: var(--dsw-alias-label-primary); font: var(--dsw-font-xs-13);
+  font-family: var(--dsw-font-family); white-space: nowrap; cursor: pointer;
+}
+.dla-selection-action:focus-visible { background: var(--dsw-alias-button-floating-hover); outline: none; }
+@media (hover: hover) { .dla-selection-action:hover { background: var(--dsw-alias-button-floating-hover); } }
 `;

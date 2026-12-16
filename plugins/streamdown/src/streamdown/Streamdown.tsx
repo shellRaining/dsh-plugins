@@ -3,6 +3,7 @@ import type { RemendOptions } from 'remend';
 import type { Pluggable, PluggableList } from 'unified';
 
 import { type BlockEnd, createBlockLexer } from './blockLexer.ts';
+import { copyKatexAsTex } from '../markdown/math.tsx';
 import { CachedMarkdown } from './CachedMarkdown.tsx';
 import { getNow, isDeepEqual, useStableValue } from './internal.ts';
 import type { MarkdownOptions as Options } from './options.ts';
@@ -330,6 +331,9 @@ const StreamdownBlocks = memo<StreamdownBlocksProps>(
       <div
         className={className ? `${STREAMDOWN_ANIMATED_CLASS} ${className}` : STREAMDOWN_ANIMATED_CLASS}
         data-text-interaction-source={textInteractionSource ? '' : undefined}
+        onCopy={(e) => {
+          copyKatexAsTex(e.nativeEvent, e.currentTarget);
+        }}
       >
         {blocks.map((block: BlockInfo, index) => {
           const animationMeta = blockAnimationMeta?.get(block.startOffset);

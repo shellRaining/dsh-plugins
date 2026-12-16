@@ -1,4 +1,4 @@
-// DSH 客户端里本插件用到的最小接口，按 0.2.3-alpha.2 的源码核对。
+// DSH 客户端里本插件用到的最小接口，按 0.3.0-rc.3 的源码核对。
 // 只描述结构，不导入宿主内部包。
 import type { ComponentType } from 'react';
 
@@ -97,7 +97,7 @@ export interface Sessions {
   }>;
   /** 会话作用域；未保留的会话返回 undefined。 */
   scope(sessionId: string): unknown;
-  subagentAddress(sessionId: string): unknown;
+  subagentAddress(sessionId: string): { readonly mode?: string } | undefined;
 }
 
 export interface Scope {

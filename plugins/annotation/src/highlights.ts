@@ -128,8 +128,10 @@ export class Highlights {
     const range = this.anchors.resolve(item, root);
     if (!range) return false;
     // Only an explicit “locate” measures geometry; ordinary scrolling does no work.
-    const element = range.startContainer.parentElement;
-    element?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const rect = range.getBoundingClientRect();
+    if (!rect.height || rect.bottom < 64 || rect.top > window.innerHeight - 64) {
+      range.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
     if (!this.supported) {
       const selection = window.getSelection();
       selection?.removeAllRanges();

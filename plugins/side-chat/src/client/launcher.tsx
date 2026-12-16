@@ -2,11 +2,12 @@
 // 刷新或撤销恢复的启动页不会自动派生，由用户点按钮开始。
 import { Button, PluginArtworkSubagent, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useCallback, useEffect, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import type { LocaleService, TabInfo, Translate } from './host.ts';
-import { chatAddress, IDLE, type Launches, type LaunchState } from './side.ts';
+import type { LocaleService, SessionsService, TabInfo, Translate } from './host.ts';
+import { canForkSession, chatAddress, IDLE, type Launches, type LaunchState } from './side.ts';
 
 export interface LauncherProps {
   readonly launches: Launches;
+  readonly sessions: SessionsService;
   /** 启动页所在侧栏的会话，也就是要派生的主会话。 */
   readonly sessionId: string;
   readonly t: Translate;
@@ -55,6 +56,8 @@ function failureText(t: Translate, state: Extract<LaunchState, { kind: 'failed' 
   switch (state.reason) {
     case 'fork-unavailable':
       return t('error.fork-unavailable');
+    case 'ineligible':
+      return t('error.ineligible');
     case 'create':
       return t('error.create', { detail: state.detail });
     case 'prompt':
@@ -62,8 +65,12 @@ function failureText(t: Translate, state: Extract<LaunchState, { kind: 'failed' 
   }
 }
 
-export function LauncherBody({ launches, sessionId, t, locale, useTabInfo }: LauncherProps): ReactNode {
+export function LauncherBody({ launches, sessions, sessionId, t, locale, useTabInfo }: LauncherProps): ReactNode {
   useLocaleRevision(locale);
+  const canFork = useSyncExternalStore(
+    useCallback((listener: () => void) => sessions.list.subscribe(listener), [sessions]),
+    useCallback(() => canForkSession(sessions, sessionId), [sessions, sessionId]),
+  );
   const tab = useTabInfo?.().tab;
   const tabId = tab?.id;
   const signal = tab?.signal;
@@ -72,12 +79,12 @@ export function LauncherBody({ launches, sessionId, t, locale, useTabInfo }: Lau
     [launches, tabId, sessionId, signal],
   );
   const state = useSyncExternalStore(launch?.subscribe ?? noSubscribe, launch?.getSnapshot ?? idle);
-  // 由 `/side` 或引导页卡片打开时立即开始；恢复出来的页面（revision 为 0）等用户点击。
+  // 由 `/side` 或引导页卡片打开时立即开始；子智能体/侧边会话禁止派生；恢复出来的页面（revision 为 0）等用户点击。
   const revision = tab?.navigation.revision ?? 0;
   const params = tab?.navigation.params;
   useEffect(() => {
-    if (launch !== undefined && revision > 0) launch.start(promptOf(params));
-  }, [launch, revision, params]);
+    if (launch !== undefined && revision > 0 && canFork) launch.start(promptOf(params));
+  }, [launch, revision, params, canFork]);
   // 会话就绪后在原位换成会话标签；本标签随之关闭，正文卸载。
   const actions = tab?.actions;
   useEffect(() => {
@@ -86,6 +93,14 @@ export function LauncherBody({ launches, sessionId, t, locale, useTabInfo }: Lau
     launch.handOver(() => { actions.openResource(address, { replaceTab: true }); });
   }, [launch, state, actions]);
   if (launch === undefined) return null;
+  if (!canFork || (state.kind === 'failed' && state.reason === 'ineligible')) {
+    return (
+      <div style={ROOT} role="alert">
+        <PluginArtworkSubagent size={40} />
+        <div style={TEXT}>{t('error.ineligible')}</div>
+      </div>
+    );
+  }
   if (state.kind === 'failed') {
     return (
       <div style={ROOT} role="alert">

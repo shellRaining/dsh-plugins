@@ -34,8 +34,8 @@ dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自�
        fetchProvider: selfhost-crawl4ai
    ```
 
-   第二段也可以不写，改在设置页的「网页搜索与抓取」里选择。
-3. 提供 API Key，三种方式按优先级排列：config 里的 `apiKey`；dsh 凭据库中名为 `CRAWL_API_KEY` 的引用；启动 dsh 的环境里的同名环境变量。`apiKey` 是明文，只适合写进不公开的私有配置，公开仓库里不要写。
+   第二段 `web` 也可以不写，改在 GUI 的「插件 → 内置插件设置 → 网页搜索与获取」里选择提供方。注意本插件为纯宿主后端插件，不带前端配置页，`baseURL` 等插件自身参数仍需在 profile 的 `cordis.patch.yml` 中配置。
+3. 提供 API Key，三种方式按优先级排列：config 里的 `apiKey`；dsh 凭据库中名为 `CRAWL_API_KEY` 的引用；启动 dsh 的环境里的同名环境变量。`apiKey` 是明文，只适合写进不公开的私有配置，公开仓库里不要写。未配置 `baseURL` 或未提供对应凭据时，`ready()` 会返回 `false`，宿主会自动隐藏 `web_search` / `web_fetch` 工具。
 
 ## 配置
 
@@ -45,10 +45,38 @@ dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自�
 | `apiKey` | 空 | 明文 API Key，优先于凭据引用 |
 | `apiKeyEnv` | `CRAWL_API_KEY` | 凭据引用名 |
 | `searchResults` | `10` | 单次搜索最多返回的结果数 |
-| `timeoutMs` | `90000` | 单次请求的超时时间（毫秒） |
+| `timeoutMs` | `90000` | 单次请求的超时时间（毫秒）；实际耗时还受宿主 `tool-web` 工具级预算限制，见下节 |
 | `maxBodyChars` | `100000` | 抓取正文超过这个长度会被截断 |
 | `minContentChars` | `200` | 正文短于这个长度视为可疑 |
 | `qualityHints` | `true` | 是否在结果里附加质量提示 |
+
+### 宿主 `tool-web` 超时预算
+
+宿主 `@deepseek-ai/dsh-tool-web` 默认对工具调用施加硬超时：抓取 `fetchTimeoutMs: 30000`（30 秒）、搜索 `searchTimeoutMs: 60000`（60 秒）。即使本插件默认 `timeoutMs` 为 `90000`，超过宿主预算的请求仍会被宿主提前中止。
+
+若 Crawl4AI 渲染重型页面需要超过 30 秒（例如希望完整使用 `90000` 毫秒预算），请在 profile 的 `cordis.patch.yml` 中同步调大 `tool-web` 的 `fetchTimeoutMs` / `searchTimeoutMs`：
+
+- **CLI / SDK**（`tool-web` 为顶层插件行）：
+
+  ```yaml
+  - id: tool-web
+    name: '@deepseek-ai/dsh-tool-web'
+    config:
+      fetch: true
+      fetchTimeoutMs: 90000
+      searchTimeoutMs: 90000
+  ```
+
+- **Web / Desktop**（`tool-web` 挂在各会话 preset，如 `preset-standard`、`preset-chat`、`preset-ptc`、`preset-cordis` 的 `config.plugins` 内）：Cordis patch 覆盖行的 `config` 是整段替换而非深层合并，覆盖对应 `preset-*` 行时需保留该 preset 原有的 `plugins` 列表，并将其中的 `tool-web` 项改为：
+
+  ```yaml
+  - id: tool-web
+    name: '@deepseek-ai/dsh-tool-web'
+    config:
+      fetch: true
+      fetchTimeoutMs: 90000
+      searchTimeoutMs: 90000
+  ```
 
 ## 质量提示
 
@@ -57,8 +85,7 @@ dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自�
 会触发提示的情况：
 
 - 请求失败或超时，提示附在错误信息后面。用户主动取消的请求不提示。
-- 搜索没有结果。
-- 抓到的正文过短，或者正文较短且开头像 Cloudflare 验证页、要求开启 JavaScript 的页面、验证码、拒绝访问页或登录墙。
+- 抓到的正文过短，或者正文较短且开头像 Cloudflare 验证页、要求开启 JavaScript 的页面、验证码、拒绝访问页或登录墙。（搜索无结果时不向 `content` 写入提示，以免占据前端搜索卡片的摘要位。）
 
 ## 开发
 

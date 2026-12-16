@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import type { FragmentSource } from '../shared/protocol.ts';
 import type { ExtractState, Fragment } from './extract.ts';
 
-/** Bump when extraction rules or the file layout change; older files are ignored. */
-const CACHE_VERSION = 1;
+/** Bump when extraction rules, log format (e.g. V3 → V4 synthetic turn/end seqs) or file layout change; older files are ignored. */
+const CACHE_VERSION = 2;
 
 export interface CachedSession {
   readonly id: string;

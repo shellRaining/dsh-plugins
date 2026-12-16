@@ -1,16 +1,24 @@
-import { capture, sourceOf } from './anchors.ts';
-import type { Annotation } from './model.ts';
+import { sourceOf } from './anchors.ts';
+
+export interface SelectionToolbarOptions {
+  readonly nativeHandled: (selected: Range, sessionId: string) => boolean;
+  readonly labels: () => { readonly label: string; readonly title: string };
+}
 
 export function installSelection(
   current: () => string | undefined,
-  onSelect: (item: Annotation, range: Range) => void,
-  onError: (error: unknown) => void,
-): { hide(): void; dispose(): void } {
+  onRange: (selected: Range, sessionId: string) => boolean,
+  options: SelectionToolbarOptions,
+): { hide(): void; syncLabels(): void; dispose(): void } {
   const events = new AbortController();
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = '批注';
-  button.title = '批注所选文字';
+  const syncLabels = () => {
+    const { label, title } = options.labels();
+    button.textContent = label;
+    button.title = title;
+  };
+  syncLabels();
   const toolbar = document.createElement('div');
   toolbar.dataset.localAnnotationToolbar = '';
   toolbar.hidden = true;
@@ -42,8 +50,9 @@ export function installSelection(
     const selected = selection.getRangeAt(0);
     const start = sourceOf(selected.startContainer, id);
     const end = sourceOf(selected.endContainer, id);
-    if (!start || !end || start.root !== end.root) { hide(); return; }
+    if (!start || !end || start.root !== end.root || options.nativeHandled(selected, id)) { hide(); return; }
     hide();
+    syncLabels();
     // Measure one caret, not every rectangle of a long selection.
     const caret = document.createRange();
     if (!selection.focusNode) return;
@@ -82,15 +91,11 @@ export function installSelection(
   toolbar.addEventListener('pointerdown', event => event.preventDefault(), { signal });
 
   button.addEventListener('click', () => {
-    if (!range || !sessionId || current() !== sessionId || !range.startContainer.isConnected) { hide(); return; }
-    try {
-      const selected = range.cloneRange();
-      const item = capture(selected, sessionId);
-      hide();
-      if (!item) throw new Error('这段选区无法批注，请只选择同一条回复或同一个文件里的正文。');
-      window.getSelection()?.removeAllRanges();
-      onSelect(item, selected);
-    } catch (error) { hide(); onError(error); }
+    const activeId = sessionId;
+    if (!range || !activeId || current() !== activeId || !range.startContainer.isConnected) { hide(); return; }
+    const selected = range.cloneRange();
+    hide();
+    if (onRange(selected, activeId)) window.getSelection()?.removeAllRanges();
   }, { signal });
-  return { hide, dispose() { hide(); events.abort(); toolbar.remove(); } };
+  return { hide, syncLabels, dispose() { hide(); events.abort(); toolbar.remove(); } };
 }

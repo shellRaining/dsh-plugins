@@ -28,9 +28,12 @@ export type ShortcutProfile = 'desktop:macos' | 'desktop:windows' | 'desktop:lin
 
 /** Input owner at the moment a binding fires. */
 export interface ShortcutContext {
+  readonly source?: 'keyboard' | 'menu' | 'iframe' | 'webview' | 'window';
   readonly region: 'page' | 'editable' | 'terminal';
   /** `data-shortcut-modal` of the topmost modal layer, `other` for an unnamed one, null without one. */
   readonly modal: string | null;
+  /** Original input element, or null when no document target is available. */
+  readonly target?: Element | null;
 }
 
 export type ShortcutResolution =
@@ -38,7 +41,54 @@ export type ShortcutResolution =
   | { readonly status: 'blocked'; readonly reason: string }
   | { readonly status: 'pass' };
 
+export type ShortcutRuntime = 'desktop' | 'web';
+export type ShortcutPlatform = 'macos' | 'windows' | 'linux';
+
+export interface NormalizedBinding {
+  readonly code: string;
+  readonly secondCode?: string;
+  readonly modifiers: readonly ('control' | 'alt' | 'shift' | 'meta')[];
+}
+
+export interface ShortcutCatalogEntry {
+  readonly id: string;
+  readonly binding: NormalizedBinding | null;
+  readonly modified: boolean;
+  readonly conflicts: readonly string[];
+  readonly issue: string | null;
+}
+
+export interface ShortcutConfigSnapshot {
+  readonly status: string;
+}
+
+export interface ShortcutGesture {
+  readonly code: string;
+  readonly secondCode?: string;
+  readonly control: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly meta: boolean;
+  readonly repeat: boolean;
+  readonly composing: boolean;
+  readonly defaultPrevented: boolean;
+}
+
+export type ShortcutFixedInput =
+  | {
+    readonly type: 'keydown';
+    readonly gesture: ShortcutGesture;
+    readonly context: ShortcutContext;
+    consume(): void;
+  }
+  | { readonly type: 'reset' };
+
 export interface ShortcutsService {
+  readonly runtime?: ShortcutRuntime;
+  readonly platform?: ShortcutPlatform;
+  readonly catalog?: Observable<readonly ShortcutCatalogEntry[]>;
+  readonly config?: Observable<ShortcutConfigSnapshot>;
+  observeFixedInput?(listener: (input: ShortcutFixedInput) => void): () => void;
   register(command: {
     readonly id: string;
     readonly label: () => string;

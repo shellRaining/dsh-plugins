@@ -1,8 +1,8 @@
 // 侧边会话的创建与回收。
 //
-// `/side`、`/btw` 和引导页卡片都先在侧栏打开一个启动页（kind `side-chat`）。启动页派生主会话、
-// 补上主会话之后切换的模型、发出问题，再在原位换成 DSH 内置的会话标签（ui-subagent 的
-// `subagentchat`）。派生出的会话是普通会话，会出现在会话列表里；关闭它的侧栏标签时归档。
+// `/side`、`/btw` 和引导页卡片都先在侧栏打开一个启动页（kind `side-chat`）。启动页以 `origin: 'side'`
+// 派生主会话、补上主会话之后切换的模型、发出问题，再在原位换成 DSH 内置的会话标签（ui-subagent 的
+// `subagentchat`）。关闭它的侧栏标签时归档。
 import type { ModelSelection, SessionBinding, SessionReference, SessionRemote, SessionsService, Store } from './host.ts';
 
 /** 启动页的 kind，沿用旧版侧边对话标签的值，刷新后恢复的旧标签仍有类型认领。 */
@@ -17,6 +17,19 @@ const TRACKED_LIMIT = 200;
 /** `ctx.sessions` 的引用计数按来源分组，这里只是一个标识。 */
 const REFERENCE_SOURCE = 'sideChat';
 const FORK_UNAVAILABLE = 'session/fork-unavailable';
+const SESSION_NOT_FOUND = 'session/not-found';
+
+/** 子智能体会话和侧边会话均不可作为侧边对话的派生源。 */
+export function canForkSession(sessions: SessionsService, sessionId: string): boolean {
+  const summary = sessions.list.getSnapshot().byId[sessionId];
+  return summary?.origin !== 'subagent'
+    && summary?.origin !== 'side'
+    && sessions.subagentAddress?.(sessionId) === undefined;
+}
+
+export function isSessionNotFound(error: unknown): boolean {
+  return rpcFailureOf(error)?.code === SESSION_NOT_FOUND;
+}
 
 export function chatAddress(sessionId: string): string {
   return `${CHAT_ADDRESS}${encodeURIComponent(sessionId)}`;
@@ -55,6 +68,10 @@ export class TrackedSessions {
     this.write(ids.slice(-TRACKED_LIMIT));
   }
 
+  has(sessionId: string): boolean {
+    return this.read().includes(sessionId);
+  }
+
   /** 移除一个 id，返回它此前是否在记录里。 */
   take(sessionId: string): boolean {
     const ids = this.read();
@@ -81,8 +98,8 @@ export class TrackedSessions {
   }
 }
 
-/** `fork-unavailable`：主会话还没有完成的轮次；`create`：派生或打开会话失败；`prompt`：问题没有发出。 */
-export type LaunchFailure = 'fork-unavailable' | 'create' | 'prompt';
+/** `fork-unavailable`：主会话还没有完成的轮次；`ineligible`：子智能体或侧边会话不可派生；`create`：派生或打开会话失败；`prompt`：问题没有发出。 */
+export type LaunchFailure = 'fork-unavailable' | 'ineligible' | 'create' | 'prompt';
 
 export type LaunchState =
   | { readonly kind: 'idle' }
@@ -273,12 +290,20 @@ export class Launch implements Store<LaunchState> {
   }
 
   private async fork(): Promise<string> {
+    if (!canForkSession(this.deps.sessions, this.parentId)) {
+      throw new Failure('ineligible', '');
+    }
     const remember = (childId: string): void => {
       this.childId = childId;
       this.deps.tracked.add(childId);
     };
     try {
-      const childId = await this.deps.sessions.fork({ sessionId: this.parentId, increaseTitle: true, onCreated: remember });
+      const childId = await this.deps.sessions.fork({
+        sessionId: this.parentId,
+        increaseTitle: true,
+        origin: 'side',
+        onCreated: remember,
+      });
       remember(childId);
       return childId;
     } catch (error) {
@@ -318,7 +343,6 @@ export class Launch implements Store<LaunchState> {
     const childId = this.childId;
     if (childId === undefined || this.discarded || this.deps.disposed()) return;
     this.discarded = true;
-    this.deps.tracked.take(childId);
     this.deps.archive(childId);
   }
 }

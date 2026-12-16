@@ -24,7 +24,7 @@ dsh plugin --profile web add @shellraining/dsh-annotation
 
 ## 实现说明
 
-批注引用通过宿主的 `inputTriggers.registerSource` 注册来源和 `codec`，用会话 scope 上的 `slash/input-insert-reference` 事件插入输入框；消息气泡里的批注块由 `uiConversation.userText` 规则识别，再通过 `conversation.user.text.node` slot 渲染。插件不拦截键盘，也不改宿主 DOM。
+批注引用通过宿主的 `inputTriggers.registerSource` 注册来源和 `codec`，用会话 scope 上的 `slash/input-insert-reference` 事件插入输入框；消息气泡里的批注块由 `uiConversation.userText` 规则识别，再通过 `conversation.user.text.node` slot 渲染。已落盘助手回复的选区动作接入宿主的 `conversation.chat.selection-actions` 插槽，流式回复和侧栏静态文件预览（Markdown、纯文本与静态代码块；开启新版虚拟滚动代码预览的源码视图跳过）使用独立浮动工具条。插件不拦截键盘，也不改宿主 DOM。
 
 ## 开发
 

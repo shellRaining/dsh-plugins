@@ -2,7 +2,7 @@
 // keyboard command that opens it. The bar drives a Finder (finder.ts); all
 // contact with the conversation markup lives in page.ts.
 import { FindOverlay, type HistoryState } from './bar.tsx';
-import type { ClientContext } from './host.ts';
+import type { ClientContext, NormalizedBinding, ShortcutContext, ShortcutResolution } from './host.ts';
 import { dictionaries, NS } from './locale.ts';
 import { findRoot } from './page.ts';
 import { ValueStore, type FindState } from './store.ts';
@@ -13,11 +13,21 @@ export const inject = ['slots', 'locale', 'shortcuts', 'sessions'];
 const COMMAND_ID = 'chat-find.open';
 /** Longest selection taken over as the query; a find bar searches words and short phrases. */
 const SEED_LIMIT = 200;
+/** Right-sidebar / floating / CodeMirror containers that own their own find or keyboard gestures. */
+const FOREIGN_FOCUS = '[data-sidebar-right-panel], [data-sidebar-right-session], [data-floating-pane], [data-dockkit-float], .cm-editor';
 
 /** Selected page text to prefill the field with, as a browser's find bar does. */
 function selectedText(): string | null {
   const text = window.getSelection()?.toString().trim() ?? '';
   return text === '' || text.length > SEED_LIMIT || /[\r\n]/.test(text) ? null : text;
+}
+
+function isPrimaryF(binding: NormalizedBinding | null, primary: 'meta' | 'control'): boolean {
+  return binding !== null
+    && binding.code === 'KeyF'
+    && binding.secondCode === undefined
+    && binding.modifiers.length === 1
+    && binding.modifiers[0] === primary;
 }
 
 export function apply(ctx: ClientContext): void {
@@ -30,6 +40,13 @@ export function apply(ctx: ClientContext): void {
 
   const show = (seed: string | null): void => {
     find.set({ open: true, request: find.getSnapshot().request + 1, seed });
+  };
+  let openQueued = false;
+  const open = (): void => {
+    if (openQueued) return;
+    openQueued = true;
+    queueMicrotask(() => { openQueued = false; });
+    show(selectedText());
   };
   const close = (): void => {
     const state = find.getSnapshot();
@@ -55,6 +72,18 @@ export function apply(ctx: ClientContext): void {
     }),
   }, FindOverlay)), 'chat-find: bar');
 
+  const resolveContext = (context: ShortcutContext): ShortcutResolution => {
+    // macOS/Windows Desktop priority bypasses `regions`; guard `.xterm`, embedded frames, and right-sidebar panes explicitly.
+    if (context.region !== 'page' && context.region !== 'editable') return { status: 'pass' };
+    const source = context.source ?? 'window';
+    if (source !== 'window' && source !== 'keyboard' && source !== 'menu') return { status: 'pass' };
+    if (context.target instanceof Element && context.target.closest(FOREIGN_FOCUS) !== null) return { status: 'pass' };
+    // Desktop bindings reach commands even under a dialog; the bar belongs to the page behind it.
+    if (context.modal !== null) return { status: 'blocked', reason: 'modal' };
+    if (findRoot() === null) return { status: 'blocked', reason: 'no-conversation' };
+    return { status: 'handled', run: open };
+  };
+
   // Desktop only: Web keeps the browser's own find, which already searches the page.
   const binding = { code: 'KeyF', modifiers: ['primary'] } as const;
   ctx.effect(() => ctx.shortcuts.register({
@@ -64,11 +93,40 @@ export function apply(ctx: ClientContext): void {
     defaults: { 'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding },
     regions: ['page', 'editable'],
     modals: [],
-    resolve: (context) => {
-      // Desktop bindings reach commands even under a dialog; the bar belongs to the page behind it.
-      if (context.modal !== null) return { status: 'blocked', reason: 'modal' };
-      if (findRoot() === null) return { status: 'blocked', reason: 'no-conversation' };
-      return { status: 'handled', run: () => { show(selectedText()); } };
-    },
+    resolve: resolveContext,
   }), 'chat-find: shortcut');
+
+  // When `newFilePreview` reserves `Primary+F` via `registerFixed('documentPreview.source.find')`,
+  // `ShortcutRegistry` marks `chat-find.open` as `conflict` and falls back to DOM `observeFixedInput`.
+  ctx.effect(() => ctx.shortcuts.observeFixedInput?.((input) => {
+    if (input.type !== 'keydown') return;
+    const { gesture, context } = input;
+    const desktopAttr = document.documentElement.dataset.platform;
+    const runtime = ctx.shortcuts.runtime ?? (desktopAttr === undefined ? 'web' : 'desktop');
+    const platform = ctx.shortcuts.platform ?? (
+      /darwin|mac|iphone|ipad/iu.test(desktopAttr ?? navigator.platform)
+        ? 'macos'
+        : /win/iu.test(desktopAttr ?? navigator.platform) ? 'windows' : 'linux'
+    );
+    const macos = platform === 'macos';
+    const primary = macos ? gesture.meta && !gesture.control : gesture.control && !gesture.meta;
+    if (gesture.defaultPrevented || gesture.composing || gesture.code !== 'KeyF'
+      || gesture.secondCode !== undefined || !primary || gesture.alt || gesture.shift) return;
+
+    const primaryModifier = macos ? 'meta' : 'control';
+    const row = ctx.shortcuts.catalog?.getSnapshot().find(entry => entry.id === COMMAND_ID);
+    if (row !== undefined) {
+      // Unbound (Web default or explicit user unbind), or rebound to another shortcut.
+      if (!isPrimaryF(row.binding, primaryModifier)) return;
+      const loading = ctx.shortcuts.config?.getSnapshot().status === 'loading';
+      if (!loading && row.issue === null && row.conflicts.length === 0) return;
+    } else if (runtime !== 'desktop') {
+      return;
+    }
+
+    const resolution = resolveContext(context);
+    if (resolution.status !== 'handled') return;
+    input.consume();
+    if (!gesture.repeat) resolution.run();
+  }), 'chat-find: fixed-input fallback');
 }
