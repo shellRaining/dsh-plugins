@@ -1,5 +1,5 @@
 import type { Binding, ClientContext, InputState, Observable, ReferenceSource, SessionScope, Translate } from './host.ts';
-import { capture } from './anchors.ts';
+import { capture, clampRangeToSource } from './anchors.ts';
 import { AppearanceStore, type Appearance } from './appearance.ts';
 import { Highlights } from './highlights.ts';
 import { installSelection } from './selection.ts';
@@ -172,7 +172,7 @@ export class Controller {
     if (sessionId !== this.state.sessionId || !selected.startContainer.isConnected) return false;
     this.selection.hide();
     try {
-      const range = selected.cloneRange();
+      const range = clampRangeToSource(selected, sessionId)?.range ?? selected.cloneRange();
       const item = capture(range, sessionId);
       if (!item) throw new Error('这段选区无法批注，请只选择同一条回复或同一个文件里的正文。');
       this.anchor = { range, x: 24, y: 64 };

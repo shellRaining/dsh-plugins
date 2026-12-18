@@ -1,4 +1,4 @@
-import { sourceOf } from './anchors.ts';
+import { clampRangeToSource } from './anchors.ts';
 
 export interface SelectionToolbarOptions {
   readonly nativeHandled: (selected: Range, sessionId: string) => boolean;
@@ -48,9 +48,8 @@ export function installSelection(
     const id = current();
     if (!id || !selection?.rangeCount || selection.isCollapsed) { hide(); return; }
     const selected = selection.getRangeAt(0);
-    const start = sourceOf(selected.startContainer, id);
-    const end = sourceOf(selected.endContainer, id);
-    if (!start || !end || start.root !== end.root || options.nativeHandled(selected, id)) { hide(); return; }
+    const clamped = clampRangeToSource(selected, id);
+    if (!clamped || options.nativeHandled(clamped.range, id)) { hide(); return; }
     hide();
     syncLabels();
     // Measure one caret, not every rectangle of a long selection.
@@ -58,9 +57,15 @@ export function installSelection(
     if (!selection.focusNode) return;
     caret.setStart(selection.focusNode, selection.focusOffset);
     caret.collapse(true);
-    const rect = caret.getBoundingClientRect();
-    if (!rect.height || rect.bottom < 40 || rect.top > window.innerHeight) return;
-    range = selected.cloneRange();
+    let rect = caret.getBoundingClientRect();
+    if (!rect.height) {
+      const rects = clamped.range.getClientRects();
+      const last = rects[rects.length - 1];
+      if (!last?.height) return;
+      rect = last;
+    }
+    if (rect.bottom < 40 || rect.top > window.innerHeight) return;
+    range = clamped.range.cloneRange();
     sessionId = id;
     toolbar.style.left = `${Math.max(8, Math.min(window.innerWidth - 80, rect.right + 8))}px`;
     toolbar.style.top = `${Math.max(48, Math.min(window.innerHeight - 44, rect.bottom + 6))}px`;

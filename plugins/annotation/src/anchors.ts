@@ -2,7 +2,7 @@ import { MAX_TEXT, type Annotation, type Source } from './model.ts';
 
 export const MESSAGE = '[data-chat-flow-kind="assistant-step"][data-chat-anchor-key]';
 export const FILE_TEXT = '[data-document-markdown], [data-textpreview-plain], [data-code-preview] [data-code-block-content]';
-const EXCLUDED = 'input,textarea,select,[contenteditable="true"],[hidden],[aria-hidden="true"],[data-variant="think"],[data-text-interaction-exclude],.katex-mathml,[data-document-frontmatter],.cm-editor,[data-code-block-banner],[data-turn-process-hidden="true"],[data-local-annotation-panel],[data-local-annotation-card],[data-local-annotation-toolbar],[data-local-annotation-markers],[data-local-annotation-status]';
+const EXCLUDED = 'input,textarea,select,[contenteditable="true"],[hidden],[aria-hidden="true"]:not(.katex-html),.sr-only,.dsh-sd-visually-hidden,[data-variant="think"],[data-text-interaction-exclude],.katex-mathml,[data-document-frontmatter],.cm-editor,[data-code-block-banner],[data-turn-process-hidden="true"],[data-local-annotation-panel],[data-local-annotation-card],[data-local-annotation-toolbar],[data-local-annotation-markers],[data-local-annotation-status]';
 const TEXT_BLOCK = 'p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,code';
 const BLOCK = `${TEXT_BLOCK},div,section,article,pre,ul,ol,table,figure`;
 const MAX_SOURCE_TEXT = 2_000_000;
@@ -99,14 +99,36 @@ function rangeAt(index: TextIndex, start: number, end: number): Range | null {
   return range;
 }
 
+/**
+ * Clamp a selection that ends past its source with only trailing whitespace
+ * (such as triple-clicking the last paragraph of a message or file preview).
+ */
+export function clampRangeToSource(range: Range, sessionId: string): { range: Range; source: SourceRoot } | null {
+  const start = sourceOf(range.startContainer, sessionId);
+  if (!start) return null;
+  let effective = range;
+  if (!start.root.contains(range.endContainer)) {
+    const tail = range.cloneRange();
+    tail.setStart(start.root, start.root.childNodes.length);
+    if (tail.toString().trim() !== '') return null;
+    const clamped = range.cloneRange();
+    clamped.setEnd(start.root, start.root.childNodes.length);
+    if (clamped.collapsed) return null;
+    effective = clamped;
+  }
+  const end = sourceOf(effective.endContainer, sessionId);
+  if (!end || end.root !== start.root) return null;
+  return { range: effective, source: start };
+}
+
 export function capture(range: Range, sessionId: string): Annotation | null {
-  const startRoot = sourceOf(range.startContainer, sessionId);
-  const endRoot = sourceOf(range.endContainer, sessionId);
-  if (!startRoot || !endRoot || startRoot.root !== endRoot.root) return null;
+  const clamped = clampRangeToSource(range, sessionId);
+  if (!clamped) return null;
+  const { range: effective, source: startRoot } = clamped;
   const index = indexText(startRoot.root);
   if (!index) throw new Error('这段正文过大，请在较短的消息或文件预览中批注。');
-  const start = offsetAt(index, range.startContainer, range.startOffset);
-  const end = offsetAt(index, range.endContainer, range.endOffset);
+  const start = offsetAt(index, effective.startContainer, effective.startOffset);
+  const end = offsetAt(index, effective.endContainer, effective.endOffset);
   if (end <= start || end - start > MAX_TEXT) throw new Error(`每条引文最多 ${MAX_TEXT} 个字符。`);
   // The quote is the indexed text, so chrome inside the selection (code block banners) stays out of it.
   const text = index.text.slice(start, end);

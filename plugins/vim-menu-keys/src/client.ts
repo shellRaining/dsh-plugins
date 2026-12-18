@@ -8,14 +8,20 @@ const ARROWS: Readonly<Record<string, 'ArrowDown' | 'ArrowUp'>> = {
   n: 'ArrowDown', j: 'ArrowDown', p: 'ArrowUp', k: 'ArrowUp',
 };
 
-// 焦点在菜单、列表、菜单搜索框里，或者在已展开菜单的触发按钮上。
-const IN_LIST = '[role="menu"], [role="listbox"], [role="searchbox"], [aria-expanded="true"]';
+// 焦点在菜单、列表、菜单搜索框里，或者在已展开菜单/列表的触发按钮上。
+const IN_LIST = '[role="menu"], [data-menu-popup], [role="listbox"], [role="searchbox"], [aria-haspopup="menu"][aria-expanded="true"], [aria-haspopup="listbox"][aria-expanded="true"]';
+const OPEN_MENU = '[role="menu"]:not([aria-hidden="true"]), [data-menu-popup]:not([aria-hidden="true"])';
 
-/** 焦点所在位置有展开的列表。`/` 和 `@` 菜单、命令选择框的焦点留在输入框，靠页面上可见的 listbox 判断。 */
+/** 焦点所在位置有展开的列表。`/`、`@` 与命令选择框靠可见 listbox 判断；未标 aria-expanded 的菜单触发按钮靠可见 menu 判断。 */
 function listOpen(focused: Element): boolean {
   if (focused.closest(IN_LIST) !== null) return true;
-  for (const listbox of document.querySelectorAll('[role="listbox"]')) {
+  for (const listbox of document.querySelectorAll('[role="listbox"]:not([aria-hidden="true"])')) {
     if (listbox.getClientRects().length > 0) return true;
+  }
+  if (focused.closest('button, [role="button"], [aria-haspopup]') !== null) {
+    for (const menu of document.querySelectorAll(OPEN_MENU)) {
+      if (menu.getClientRects().length > 0) return true;
+    }
   }
   return false;
 }

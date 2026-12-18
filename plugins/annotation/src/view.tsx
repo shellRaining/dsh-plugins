@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type CSSProperties } from 'react';
-import { sourceOf } from './anchors.ts';
+import { clampRangeToSource } from './anchors.ts';
 import type { Controller } from './controller.ts';
 import type { SelectionActionOwnerProps, Translate } from './host.ts';
 import { MAX_NOTE, type Annotation } from './model.ts';
@@ -120,10 +120,8 @@ export function ComposerStatus({ controller, sessionId }: { controller: Controll
 function canAnnotateMessageSelection(sessionId: string): boolean {
   const selection = window.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return false;
-  const selected = selection.getRangeAt(0);
-  const start = sourceOf(selected.startContainer, sessionId);
-  const end = sourceOf(selected.endContainer, sessionId);
-  return start !== null && end !== null && start.root === end.root && start.source.kind === 'message';
+  const clamped = clampRangeToSource(selection.getRangeAt(0), sessionId);
+  return clamped !== null && clamped.source.source.kind === 'message';
 }
 
 /** Secondary pill button inside DSH's native `conversation.chat.selection-actions` bar. */
