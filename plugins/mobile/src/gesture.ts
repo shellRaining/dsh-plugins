@@ -1,4 +1,4 @@
-import { drawerWidth, findDrawer, WIDTH_VAR, type Drawer } from './host.ts';
+import { drawerWidth, findDrawer, PHONE_QUERY, WIDTH_VAR, type Drawer } from './host.ts';
 
 export interface SidebarToggle {
   toggleSidebar(): void;
@@ -17,8 +17,6 @@ const FLING = 0.35;
 const VELOCITY_WINDOW = 100;
 /** 横滑结束后这段时间内的一次点击视为横滑的一部分，不触发链接、按钮或遮罩。下一次触摸开始时提前解除。 */
 const CLICK_GUARD = 400;
-/** 只在触屏的窄视口监听；其余设备不挂阻塞滚动的 touchmove。 */
-const ACTIVE = '(pointer: coarse) and (max-width: 767.98px)';
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 /** 手指松开时还朝终点移动，用起始斜率为 2 的减速曲线接上手指速度。 */
 const RELEASE_EASE = 'cubic-bezier(0.25, 0.5, 0.25, 1)';
@@ -131,7 +129,8 @@ function release(drawer: Drawer): void {
 }
 
 export function installGestures(layout: SidebarToggle): () => void {
-  const media = matchMedia(ACTIVE);
+  // 只在手机上监听；其余设备不挂阻塞滚动的 touchmove。
+  const media = matchMedia(PHONE_QUERY);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let pending: Pending | null = null;
   let drag: Drag | null = null;

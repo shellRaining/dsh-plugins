@@ -1,13 +1,16 @@
+import { installActionsToggle } from './actions.ts';
+import { installChangedFilesToggle } from './files.ts';
 import { installGestures, type SidebarToggle } from './gesture.ts';
+import { registerPlaceholder, type PlaceholderContext } from './placeholder.ts';
+import { installStatusBarFill } from './statusbar.ts';
 import { css } from './style.ts';
 
-interface ClientContext {
+interface ClientContext extends PlaceholderContext {
   layout: unknown;
-  effect(factory: () => () => void, label: string): void;
 }
 
 export const name = 'mobile';
-export const inject = ['layout'];
+export const inject = ['layout', 'slots', 'locale'];
 
 function connectLayout(layout: unknown): SidebarToggle | null {
   if (typeof layout !== 'object' || layout === null || !('toggleSidebar' in layout)) return null;
@@ -23,7 +26,11 @@ export function apply(ctx: ClientContext): void {
     style.textContent = css;
     document.head.append(style);
     return () => { style.remove(); };
-  }, 'mobile: push drawer');
+  }, 'mobile: styles');
+  ctx.effect(installActionsToggle, 'mobile: user message actions on tap');
+  ctx.effect(installChangedFilesToggle, 'mobile: changed files on tap');
+  ctx.effect(installStatusBarFill, 'mobile: status bar fill');
+  registerPlaceholder(ctx);
 
   const layout = connectLayout(ctx.layout);
   if (!layout) {

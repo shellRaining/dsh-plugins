@@ -5,6 +5,9 @@
 /** 写在框架上的抽屉宽度，推开样式用它决定右移距离。 */
 export const WIDTH_VAR = '--dsh-mobile-drawer-width';
 
+/** 手机：触摸屏，并且窄于宿主的抽屉断点 768px。精简样式、手势和短占位文字都以此为准。 */
+export const PHONE_QUERY = '(pointer: coarse) and (max-width: 767.98px)';
+
 export interface Drawer {
   frame: HTMLElement;
   sidebar: HTMLElement;

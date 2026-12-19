@@ -2,7 +2,7 @@
   "name": "@shellraining/dsh-mobile",
   "version": "0.1.0",
   "type": "module",
-  "description": "DSH 手机端适配：推开式侧栏抽屉，左右滑动开合并跟手",
+  "description": "DSH 手机端适配：推开式侧栏抽屉，左右滑动开合并跟手，精简对话界面",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
@@ -22,7 +22,7 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-layout"]
+      "inject": ["@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-client-ui-conversation"]
     }
   },
   "license": "MIT",
