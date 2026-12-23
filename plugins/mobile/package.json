@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-mobile",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "DSH 手机端适配：推开式侧栏抽屉，左右滑动开合并跟手，精简对话界面",
   "main": "./lib/index.js",
