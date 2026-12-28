@@ -96,8 +96,10 @@ export function apply(ctx: ClientContext): void {
     resolve: resolveContext,
   }), 'chat-find: shortcut');
 
-  // When `newFilePreview` reserves `Primary+F` via `registerFixed('documentPreview.source.find')`,
-  // `ShortcutRegistry` marks `chat-find.open` as `conflict` and falls back to DOM `observeFixedInput`.
+  // The file preview's own find reserves `Primary+F` through `registerFixed`: always since DSH 0.4
+  // (`codeViewer.find`), only with `newFilePreview` on in 0.3 (`documentPreview.source.find`). The registry
+  // then marks the default binding of `chat-find.open` as a conflict and never runs it, so on 0.4 Desktop
+  // this DOM path is the one that opens the bar.
   ctx.effect(() => ctx.shortcuts.observeFixedInput?.((input) => {
     if (input.type !== 'keydown') return;
     const { gesture, context } = input;

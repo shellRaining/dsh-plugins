@@ -1,5 +1,5 @@
 /**
- * ui-chat and ui-tool DOM anchors (DSH 0.2.2-rc.1, rechecked against 0.3.0-rc.1) that block motion reads.
+ * ui-chat and ui-tool DOM anchors (DSH 0.2.2-rc.1, rechecked against 0.4.0-rc.1) that block motion reads.
  * Only semantic data-* attributes and the plugin's own classes; re-check them
  * on every DSH upgrade. A missing anchor only disables the matching motion.
  */
@@ -47,7 +47,7 @@ export function keyOf(element: Element): string | null {
   return call === null ? null : `call:${call}`;
 }
 
-/** A seat whose node renderer returned nothing; ui-chat gives it zero height. */
+/** A seat whose node renderer returned nothing. */
 export function isEmptyRow(row: Element): boolean {
   const only = row.firstElementChild;
   return only === null || (row.childElementCount === 1 && only.matches(NODE_SLOT) && only.childElementCount === 0);

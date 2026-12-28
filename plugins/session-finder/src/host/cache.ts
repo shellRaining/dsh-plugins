@@ -34,6 +34,17 @@ function fileName(id: string): string {
   return `${encodeURIComponent(id)}.json`;
 }
 
+/** Whether a file was written by {@link SessionCache.save}, in any version; `cacheDir` may name a directory with other files. */
+async function isCacheFile(path: string, name: string): Promise<boolean> {
+  try {
+    const file = JSON.parse(await readFile(path, 'utf8')) as Partial<CacheFile> | null;
+    return typeof file?.v === 'number' && typeof file.id === 'string' && fileName(file.id) === name;
+  } catch {
+    // Unreadable or not JSON: not ours to delete.
+    return false;
+  }
+}
+
 export class SessionCache {
   private ready: Promise<void> | undefined;
 
@@ -42,17 +53,6 @@ export class SessionCache {
   private ensureDir(): Promise<void> {
     this.ready ??= mkdir(this.dir, { recursive: true, mode: 0o700 }).then(() => undefined);
     return this.ready;
-  }
-
-  /** Ids of every cached Session. */
-  async ids(): Promise<string[]> {
-    try {
-      const names = await readdir(this.dir);
-      return names.filter(name => name.endsWith('.json')).map(name => decodeURIComponent(name.slice(0, -5)));
-    } catch {
-      // No cache directory yet: nothing has been cached.
-      return [];
-    }
   }
 
   /**
@@ -89,7 +89,23 @@ export class SessionCache {
     await rename(temporary, target);
   }
 
-  async remove(id: string): Promise<void> {
-    await rm(join(this.dir, fileName(id)), { force: true });
+  /**
+   * Remove the cache of every Session whose log is gone, including logs deleted while this plugin was not running.
+   * @param listed - ids of every stored Session.
+   */
+  async prune(listed: ReadonlySet<string>): Promise<void> {
+    const kept = new Set([...listed].map(fileName));
+    let names: string[];
+    try {
+      names = await readdir(this.dir);
+    } catch {
+      // No cache directory yet: nothing has been cached.
+      return;
+    }
+    for (const name of names) {
+      if (!name.endsWith('.json') || kept.has(name)) continue;
+      const path = join(this.dir, name);
+      if (await isCacheFile(path, name)) await rm(path, { force: true });
+    }
   }
 }

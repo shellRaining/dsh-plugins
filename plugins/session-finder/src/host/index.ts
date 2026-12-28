@@ -42,15 +42,19 @@ export function apply(ctx: HostContext, config: HostConfig): void {
     logger: ctx.logger,
   });
 
-  /** Session id → workspace label, rebuilt per request from the registry (a cheap in-memory projection). */
+  /** Session id → workspace label and directories, rebuilt per request from the registry (a cheap in-memory projection). */
   const workspaceResolver = (): ((doc: SessionDoc) => WorkspaceInfo) => {
-    const byId = new Map<string, string>();
-    for (const workspace of ctx.get('workspaceRegistry')?.list() ?? []) {
-      for (const id of workspace.sessionIds) byId.set(id, workspace.title);
+    const byId = new Map<string, { readonly title: string; readonly directory: string }>();
+    const registry = ctx.get('workspaceRegistry');
+    for (const workspace of registry?.list() ?? []) {
+      const directory = workspace.defaultEnvironmentId === undefined
+        ? '' : registry?.environments?.mainDirectory(workspace.defaultEnvironmentId) ?? '';
+      for (const id of workspace.sessionIds) byId.set(id, { title: workspace.title, directory });
     }
     return doc => {
-      const label = byId.get(doc.id) ?? (basename(doc.cwd) || doc.cwd);
-      return { label, folded: fold(`${label}\n${doc.cwd}`) };
+      const workspace = byId.get(doc.id);
+      const label = workspace?.title ?? (basename(doc.cwd) || doc.cwd);
+      return { label, folded: fold(`${label}\n${doc.cwd}\n${workspace?.directory ?? ''}`) };
     };
   };
 

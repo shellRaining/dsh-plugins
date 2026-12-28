@@ -2,7 +2,6 @@
 // 本页面刚把会话切到另一个模型时，接着让用户用键盘选强度：
 // 来自 /model 就弹出 /effort 选择框；来自输入框的模型菜单，就回到那个菜单的“思考强度”二级页。
 import { IconThinkOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
-import { keepComposerCaret } from './caret.ts';
 import type {
   ClientContext, CommandUi, ModelDirectories, ModelDirectoryState, ModelSelection,
   PopupController, PopupSelectSpec, SelectOption, Sessions,
@@ -233,8 +232,9 @@ function openComposerEffortPane(trigger: HTMLButtonElement): () => void {
       if (!trigger.isConnected) return null;
       const menuId = trigger.getAttribute('aria-controls');
       const menu = menuId === null ? null : document.getElementById(menuId);
-      // 根页第一行是“模型”，第二行是“思考强度”。
-      return menu?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')[1] ?? null;
+      // 根页第一行是“模型”，第二行是“思考强度”。新模型的强度可能晚一步才出现，
+      // 这时第二行是其他插件加的行（如智能体团队），带 data-model-menu-pane，跳过它继续等。
+      return menu?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not([data-model-menu-pane])')[1] ?? null;
     }, (cell) => {
       if (cell.isConnected) cell.click();
     });
@@ -262,8 +262,6 @@ export function apply(ctx: ClientContext): void {
     if (fromModel !== key) return fromModel;
     return t('providerDefault');
   };
-
-  ctx.effect(() => keepComposerCaret(document), `${name}: keep composer caret`);
 
   ctx.inject(['commandUi', 'modelDirectories', 'sessions'], (scope) => {
     const commandUi: CommandUi = scope.commandUi;

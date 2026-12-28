@@ -99,7 +99,7 @@ const newestFirst = (a: Group, b: Group): number => b.lastActivity - a.lastActiv
 
 /**
  * 归类全部会话：先按工作区的登记成员归入；剩下的会话若运行目录正是某个工作区的目录，
- * 也算进该工作区，其余按目录归为“其他目录”，没有目录的归入“无目录”。
+ * 且只有这一个工作区从该目录开始，也算进该工作区，其余按目录归为“其他目录”，没有目录的归入“无目录”。
  */
 export function buildCatalog(sessions: SessionListState, workspaces: WorkspaceSnapshot): Catalog {
   const archived = new Set(workspaces.archivedSessionIds);
@@ -115,11 +115,13 @@ export function buildCatalog(sessions: SessionListState, workspaces: WorkspaceSn
     else list.push(id);
   };
 
-  const byPath = new Map<string, GroupKey>();
+  // DSH 0.4 起几个工作区可以共用一个主目录，这时目录说明不了归属，值记为 undefined。
+  const byPath = new Map<string, GroupKey | undefined>();
   for (const workspace of workspaces.items) {
     const key = `ws:${workspace.workspaceId}`;
     members.set(key, []);
-    if (!byPath.has(trimPath(workspace.path))) byPath.set(trimPath(workspace.path), key);
+    const path = trimPath(workspace.path);
+    byPath.set(path, byPath.has(path) ? undefined : key);
     for (const id of workspace.sessionIds) {
       if (visibleSet.has(id) && !groupOf.has(id)) add(key, id);
     }

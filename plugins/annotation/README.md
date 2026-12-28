@@ -12,6 +12,8 @@
 
 点击原文高亮或编号可以重新编辑批注；如果它不在当前草稿里，编辑卡片上有「附加到输入框」按钮。
 
+DSH 0.4 起，侧栏代码文件固定用虚拟滚动的代码查看器打开，这个视图里暂时不能批注，已有批注的高亮也不显示。点预览工具栏上的「代码」，把打开方式换成「纯文本」，就可以照常批注。Markdown 和纯文本文件不受影响。
+
 ## 从旧包迁移
 
 本包原名 `@shellraining/dsh-local-annotation`。备份 profile 配置，移除旧包后再安装新包，不要同时启用两者。保持相同的浏览器来源和用户数据，已有批注和显示偏好会继续从原来的本地存储读取。Cordis 配置 ID `local-annotation`、草稿与消息中的批注引用格式保持不变。
@@ -24,7 +26,7 @@ dsh plugin --profile web add @shellraining/dsh-annotation
 
 ## 实现说明
 
-批注引用通过宿主的 `inputTriggers.registerSource` 注册来源和 `codec`，用会话 scope 上的 `slash/input-insert-reference` 事件插入输入框；消息气泡里的批注块由 `uiConversation.userText` 规则识别，再通过 `conversation.user.text.node` slot 渲染。已落盘助手回复的选区动作接入宿主的 `conversation.chat.selection-actions` 插槽，流式回复和侧栏静态文件预览（Markdown、纯文本与静态代码块；开启新版虚拟滚动代码预览的源码视图跳过）使用独立浮动工具条。插件不拦截键盘，也不改宿主 DOM。
+批注引用通过宿主的 `inputTriggers.registerSource` 注册来源和 `codec`，用会话 scope 上的 `slash/input-insert-reference` 事件插入输入框；消息气泡里的批注块由 `uiConversation.userText` 规则识别，再通过 `conversation.user.text.node` slot 渲染。已落盘助手回复的选区动作接入宿主的 `conversation.chat.selection-actions` 插槽，流式回复和侧栏静态文件预览（Markdown、纯文本与静态代码块）使用独立浮动工具条。选区跨多个步骤，或落在用户消息、思考、工具详情里时，宿主工具条不显示「批注」。基于 CodeMirror 的代码查看器只渲染可见行，单靠 DOM 还原不出完整的选区和锚点，所以跳过；它在 DSH 0.3 由「启用新版文件预览」开关控制，0.4 起是代码文件的默认视图。插件不拦截键盘，也不改宿主 DOM。
 
 ## 开发
 

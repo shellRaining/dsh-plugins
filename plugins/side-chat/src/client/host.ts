@@ -1,4 +1,4 @@
-// DSH 客户端里本插件用到的最小接口，按 0.2.3-alpha.2 的源码核对。
+// DSH 客户端里本插件用到的最小接口，按 0.3.0-rc.5 和 0.4.0-rc.1 的源码核对。
 // 只描述结构，不导入宿主内部包。
 import type { ComponentType } from 'react';
 
@@ -115,19 +115,15 @@ export interface SessionReference {
 export interface SessionSummary {
   readonly blank?: boolean;
   readonly origin?: string;
+  /** 已保存的标题；没有标题的会话不带这个字段。 */
+  readonly title?: string;
 }
 
 export interface SessionsService {
   readonly list: Store<{ readonly byId: Readonly<Record<string, SessionSummary | undefined>> }>;
   /** 解析已知的子智能体地址；普通主会话返回 undefined。 */
   subagentAddress?(sessionId: string): unknown;
-  /** 不传 `atSeq` 时截取最近一次完成的轮次；`origin: 'side'` 标记为侧边会话；`onCreated` 在改标题前拿到子会话 id。 */
-  fork(options: {
-    readonly sessionId: string;
-    readonly increaseTitle?: boolean;
-    readonly origin?: 'side';
-    readonly onCreated?: (childId: string) => void;
-  }): Promise<string>;
+  /** 会话还没出现在 `list` 里时抛错。 */
   retain(sessionId: string, options: { readonly source: string }): SessionReference;
   /** 借用已被保留的会话，不延长其生命周期。 */
   binding(sessionId: string): SessionBinding | undefined;
@@ -136,6 +132,7 @@ export interface SessionsService {
 export interface SessionRemote {
   /** 记录会话的模型选择，同时把它存为默认模型。 */
   selectModel(request: ModelSelection & { readonly sessionId: string }): Promise<RemoteResult<unknown>>;
+  rename(request: { readonly sessionId: string; readonly title: string }): Promise<RemoteResult<unknown>>;
 }
 
 // ---- api-workspace-controller：ctx.workspaces

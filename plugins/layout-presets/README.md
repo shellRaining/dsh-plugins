@@ -48,7 +48,7 @@ dsh plugin --profile web add /absolute/path/to/dsh-plugins/plugins/layout-preset
 
 ## 已知限制与兼容性
 
-实现依据是 `@deepseek-ai/dsh-client-ui-layout` 的 `0.2.1-rc.3`，并按 `0.3.0-rc.2` 的源码核对过。包中的 DSH 版本范围只限制安装候选，不保证范围内所有版本都兼容。
+实现依据是 `@deepseek-ai/dsh-client-ui-layout` 的 `0.2.1-rc.3`，并按 `0.3.0-rc.5` 和 `0.4.0-rc.1` 的源码核对过。包中的 DSH 版本范围只限制安装候选，不保证范围内所有版本都兼容。
 
 宿主尚未公开宽度设置接口，本包通过注入的 `layout` 服务调用非公开方法。兼容边界集中在 [src/host.ts](src/host.ts)：
 
@@ -56,6 +56,7 @@ dsh plugin --profile web add /absolute/path/to/dsh-plugins/plugins/layout-preset
 | --- | --- |
 | `ctx.layout.panels.setRightbar(px)` | 更新宿主宽度偏好，保持面板内容、轨道和拖拽手柄同步。右栏关闭时也会调用，依赖它只改保存的宽度、不打开面板。私有属性改名或方法语义变化会影响插件。 |
 | `ctx.layout.panels.setViewportWidth(px)` | 宿主测量视口要晚一帧，窗口一次放大很多时会按旧视口截断右栏。写入宽度前按宿主相同的方式（框架的 `getBoundingClientRect().width`）提前同步视口。方法缺失时跳过，只是退回晚一帧修正。 |
+| `data-rightbar-instant` 与 `ctx.layout.openRightbar(true, false, true)` | DSH 0.4 加载页面和切换会话时让右栏立即就位，不播开合动画，而 `setRightbar` 会取消这个状态。插件此时要改宽度，就在写完后重报一次“右栏已打开、立即就位”，右栏直接出现在目标宽度。只在右栏确实打开时调用；0.3 忽略第三个参数，重报不改变状态。 |
 | `ctx.layout.panelInfo.subscribe(listener)` | 当前实现订阅整个布局 store，窗口测量、面板开关等变化会触发通知。如果上游缩小订阅范围，需要重新核对通知是否足够。 |
 | `data-rightbar-col`、`data-shell-overlay`、`data-side="rightbar"` | 定位唯一的三栏框架与外侧拖拽手柄，不依赖带 hash 的类名。属性或层级变动可能导致插件暂停。 |
 | 三条 CSS 网格轨道及 `data-rightbar-collapsed`、`data-rightbar-fullscreen`、`data-dragging`、`data-animating` | 测量视口与剩余宽度，避开全屏和宿主自己的右栏手拖。右栏关闭时右侧轨道为 0，插件用中栏宽度计算下次打开的宽度。宿主更换布局模型时需适配。 |

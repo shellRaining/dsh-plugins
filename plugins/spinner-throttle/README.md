@@ -34,7 +34,7 @@ pnpm --filter @shellraining/dsh-spinner-throttle build
 
 ## 兼容性与限制
 
-实现依据 DSH 0.2.2-rc.1 的 `@deepseek-ai/dsh-web-frontend`，并按 0.3.0-rc.1 的 `@deepseek-ai/dsh-client-ui-primitives` 适配了新的 StateDot。对宿主的依赖集中在 [src/host.ts](src/host.ts)：
+实现依据 DSH 0.2.2-rc.1 的 `@deepseek-ai/dsh-web-frontend`，并按 0.3.0-rc.1 的 `@deepseek-ai/dsh-client-ui-primitives` 适配了新的 StateDot，0.4.0-rc.1 与它一致。对宿主的依赖集中在 [src/host.ts](src/host.ts)：
 
 | 依赖 | 用途与失效表现 |
 | --- | --- |

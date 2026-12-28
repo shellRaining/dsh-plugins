@@ -87,5 +87,7 @@ export const CHAT_CSS = `
   height: 1px;
   position: absolute;
   overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
 }
 `;

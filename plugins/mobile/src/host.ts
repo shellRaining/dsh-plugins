@@ -1,4 +1,4 @@
-// 非公开宿主结构集中在这里，对应 DSH 0.3 的 @deepseek-ai/dsh-client-ui-layout AppFrame。
+// 非公开宿主结构集中在这里，对应 DSH 0.3 和 0.4 的 @deepseek-ai/dsh-client-ui-layout AppFrame。
 // 抽屉模式（视口窄于 768px）下，框架的直接子元素依次是：遮罩、左栏、中栏、右栏、底栏、浮层、左上角按钮区。
 // 结构对不上时返回 null，插件只是不起作用，不影响宿主自己的开关。
 

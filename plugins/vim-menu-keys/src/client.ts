@@ -9,7 +9,8 @@ const ARROWS: Readonly<Record<string, 'ArrowDown' | 'ArrowUp'>> = {
 };
 
 // 焦点在菜单、列表、菜单搜索框里，或者在已展开菜单/列表的触发按钮上。
-const IN_LIST = '[role="menu"], [data-menu-popup], [role="listbox"], [role="searchbox"], [aria-haspopup="menu"][aria-expanded="true"], [aria-haspopup="listbox"][aria-expanded="true"]';
+// 模型菜单的搜索框不在 data-menu-popup 内，靠 aria-controls 认出；DSH 0.4 插件管理页的独立搜索框也是 role="searchbox"，但没有 aria-controls。
+const IN_LIST = '[role="menu"], [data-menu-popup], [role="listbox"], [role="searchbox"][aria-controls], [aria-haspopup="menu"][aria-expanded="true"], [aria-haspopup="listbox"][aria-expanded="true"]';
 const OPEN_MENU = '[role="menu"]:not([aria-hidden="true"]), [data-menu-popup]:not([aria-hidden="true"])';
 
 /** 焦点所在位置有展开的列表。`/`、`@` 与命令选择框靠可见 listbox 判断；未标 aria-expanded 的菜单触发按钮靠可见 menu 判断。 */

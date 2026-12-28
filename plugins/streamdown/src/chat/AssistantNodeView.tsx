@@ -52,7 +52,7 @@ function ProcessReasoning({ hidden, reveal, useGroupAction, children }: {
  * mount (history, remounts) keep the official MarkdownText.
  */
 export const AssistantNodeView = memo(function AssistantNodeView({
-  node, groupPart, cwd, openFile, loadImage, fileMentions, turnProcess, sessionId, useContextMenu, resolveFilePath,
+  node, groupPart, cwd, openFile, loadImage, fileMentions, turnProcess, sessionId, useContextMenu, resolveFilePath, resolveFileHost,
   useDisclosure, useGroupAction, useTurnData, usePresentation, renderFactorySlot, t,
 }: AssistantNodeProps) {
   // ui-context-menu provides this prop at the root through provideRoot. It is
@@ -69,8 +69,11 @@ export const AssistantNodeView = memo(function AssistantNodeView({
   );
   const getFileTriggerProps = useMemo(() => {
     if (getTriggerProps === undefined || sessionId === undefined) return undefined;
-    return (path: string) => getTriggerProps(() => ({ kind: 'file', value: { sessionId, path: resolvePath(path) } }));
-  }, [getTriggerProps, resolvePath, sessionId]);
+    return (path: string) => getTriggerProps(() => {
+      const hostId = resolveFileHost?.();
+      return { kind: 'file', value: { sessionId, path: resolvePath(path), ...(hostId === undefined ? {} : { hostId }) } };
+    });
+  }, [getTriggerProps, resolveFileHost, resolvePath, sessionId]);
   const data = node.data;
   const [live] = useState(() => data.status === 'running');
   const turn = node.location.kind === 'turn' || node.location.kind === 'step' ? node.location.turn : undefined;

@@ -8,7 +8,7 @@
 dsh plugin --profile web add @shellraining/dsh-streamdown
 ```
 
-需要 DSH 0.2.2-rc.1 及以上、0.4.0 以下的版本（`package.json` 的 `engines.dsh` 为 `>=0.2.2-rc.1 <0.4.0`）。插件依赖 0.2.2 新增的 assistant-step 私有注入、统一右键菜单和文本选择接口，不再支持 0.2.1。
+需要 DSH 0.2.2-rc.1 及以上、0.5.0 以下的版本（`package.json` 的 `engines.dsh` 为 `>=0.2.2-rc.1 <0.5.0`）。插件依赖 0.2.2 新增的 assistant-step 私有注入、统一右键菜单和文本选择接口，不再支持 0.2.1。
 
 ## 效果与边界
 
@@ -31,6 +31,7 @@ dsh plugin --profile web add @shellraining/dsh-streamdown
 - 脚注和引用式链接的定义与引用不在同一个块时，插件渲染的回复里会显示原文（如 `[^1]`），重新挂载后由官方渲染解析。
 - 生成过程中本地文件链接也会渲染成按钮；官方在生成中不解析文件链接，定稿后才显示。
 - 思考没有经过官方 `conversation.chat.reasoning.body` 子插槽，因此不兼容注册在该位置的思考翻译等扩展；平滑正文和直接调用官方 content Factory 都不能恢复该扩展链。
+- 选中回复点「引用」时，DSH 0.4 会把选区还原成 Markdown。插件渲染的回复里，本地文件链接只还原成文件路径，不带链接文字；图片和 Mermaid 这类由其他插件绘制的围栏还原不出来，代码围栏会丢掉语言之后的附加信息。重新挂载后由官方渲染，不受影响。
 - 与其他接管 `assistant-step` 的插件（如 dsh-plugin-smooth-stream）不能同时启用。
 
 ## 实现说明
@@ -44,7 +45,7 @@ dsh plugin --profile web add @shellraining/dsh-streamdown
 
 ## 升级 DSH 时
 
-插件复刻了 DSH 0.3.0-rc.3 的组件、语法、链接规则和 `MarkdownText.module.css`，不依赖某次构建的资源哈希。行内代码保持 `display: inline` 并克隆边框装饰，以便流式字符在胶囊内折行和淡入，这是有意保留的差异。宿主仅重新构建通常不需要改插件；修改 slot、节点数据、模块导出、设计变量或 Markdown 行为后需要重新核对。当前没有稳定的正文引擎替换接口，仍需维护消息组件适配；类型检查通过不代表新宿主运行时兼容。
+插件复刻了 DSH 0.4.0-rc.1 的组件、语法、链接规则和 `MarkdownText.module.css`，不依赖某次构建的资源哈希。0.4 新增的引用还原依赖 ui-primitives 没有导出的 `useMarkdownNodeRef`，插件只能部分跟进，见上面的限制。行内代码保持 `display: inline` 并克隆边框装饰，以便流式字符在胶囊内折行和淡入，这是有意保留的差异。宿主仅重新构建通常不需要改插件；修改 slot、节点数据、模块导出、设计变量或 Markdown 行为后需要重新核对。当前没有稳定的正文引擎替换接口，仍需维护消息组件适配；类型检查通过不代表新宿主运行时兼容。
 
 升级后按下表对照官方源码：
 

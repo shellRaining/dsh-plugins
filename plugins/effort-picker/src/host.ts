@@ -1,4 +1,4 @@
-// DSH 客户端里本插件用到的最小接口，按 0.3.0-rc.3 的源码核对。
+// DSH 客户端里本插件用到的最小接口，按 0.3.0-rc.5 和 0.4.0-rc.1 的源码核对。
 // 只描述结构，不导入宿主内部包。
 import type { ComponentType } from 'react';
 
@@ -71,7 +71,7 @@ export interface PopupSelectSpec {
   onSelect(option: SelectOption, session: SessionContext): Promise<void>;
 }
 
-/** `popupFor()` 的返回值。公开契约声明为 unknown，这里只取用到的两个成员。 */
+/** `popupFor()` 的返回值。公开契约只有 dismiss()（0.4 之前是 unknown），这里按实现取用到的两个成员。 */
 export interface PopupController {
   readonly state: Store<{ readonly open: boolean }>;
   open(command: string, spec: PopupSelectSpec, context: SessionContext, segment: { readonly via: 'enter'; readonly token: string }): void;

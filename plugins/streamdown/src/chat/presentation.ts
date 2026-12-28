@@ -118,3 +118,9 @@ export function filePathResolver(face: unknown): ((path: string) => string) | un
   const resolve = field(face, 'resolveFilePath');
   return typeof resolve === 'function' ? resolve as (path: string) => string : undefined;
 }
+
+/** Since DSH 0.4, the face also names the Session's remote execution host; undefined means local. */
+export function fileHostResolver(face: unknown): (() => string | undefined) | undefined {
+  const resolve = field(face, 'resolveFileHost');
+  return typeof resolve === 'function' ? resolve as () => string | undefined : undefined;
+}

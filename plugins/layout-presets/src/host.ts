@@ -1,6 +1,10 @@
 // 非公开宿主契约集中在这里；不读取 React 内部对象，不修改宿主方法。
 export interface LayoutBridge {
-  setWidth(width: number): void;
+  /**
+   * 写宽度会清掉宿主的“立即就位”标记。instant 为真时随后重报一次右栏已打开，保留这个标记，
+   * 否则 0.4 加载页面或切换会话时，右栏会先停在旧宽度再缓动过去。0.3 忽略多出的参数，重报不改变状态。
+   */
+  setWidth(width: number, instant: boolean): void;
   /** 宿主自己的视口测量晚一帧；先同步视口，避免右栏上限按旧视口截断。缺少该方法时为空操作。 */
   setViewport(width: number): void;
   subscribe(listener: () => void): () => void;
@@ -16,10 +20,14 @@ export function connectLayout(value: unknown): LayoutBridge | null {
   const info = value.panelInfo;
   const setWidth = panels.setRightbar;
   const setViewport = panels.setViewportWidth;
+  const openRightbar = value.openRightbar;
   const subscribe = info.subscribe;
   if (typeof setWidth !== 'function' || typeof subscribe !== 'function') return null;
   return {
-    setWidth(width) { setWidth.call(panels, width); },
+    setWidth(width, instant) {
+      setWidth.call(panels, width);
+      if (instant && typeof openRightbar === 'function') openRightbar.call(value, true, false, true);
+    },
     setViewport(width) { if (typeof setViewport === 'function') setViewport.call(panels, width); },
     subscribe(listener) {
       const off: unknown = subscribe.call(info, listener);
@@ -39,6 +47,10 @@ export interface FrameGeometry {
   /** 宿主当前请求的右栏宽度，即内联模板中右栏轨道的上限。 */
   preferred: number;
   viewport: number;
+  /** 轨道正在缓动。 */
+  animating: boolean;
+  /** 宿主处于开合阶段但要求立即就位，轨道不缓动。 */
+  instant: boolean;
 }
 
 export function findFrame(): HTMLElement | null {
@@ -80,10 +92,13 @@ export function measure(frame: HTMLElement): FrameGeometry | null {
   // 轨道总和在动画中也等于视口；左栏和右栏的终点改读内联模板，让开合动画直接走向目标宽度。
   const viewport = left + center + right;
   const target = TEMPLATE.exec(frame.style.gridTemplateColumns.trim());
-  if (!target && frame.hasAttribute('data-animating')) return null;
+  const toggling = frame.hasAttribute('data-animating');
+  const instant = toggling && frame.hasAttribute('data-rightbar-instant');
+  const animating = toggling && !instant;
+  if (!target && animating) return null;
   const sidebar = target ? Number(target[1]) : left;
   const preferred = target ? Number(target[2]) : right;
-  return { frame, handle, available: viewport - sidebar, right, preferred, viewport };
+  return { frame, handle, available: viewport - sidebar, right, preferred, viewport, animating, instant };
 }
 
 // 右栏关闭后右侧轨道为 0，中栏宽度就是下次打开时对话区与右栏共分的宽度。
@@ -98,7 +113,7 @@ export function measureClosed(frame: HTMLElement): Pick<FrameGeometry, 'availabl
 }
 
 export function desiredWidth(geometry: Pick<FrameGeometry, 'available' | 'viewport'>, ratio: number): number | null {
-  // 0.2.1-rc.3 至 0.3.0-rc.2 的边界：中栏至少 400px，右栏至少 300px，最多视口的 70%。
+  // 0.2.1-rc.3 至 0.4.0-rc.1 的边界：中栏至少 400px，右栏至少 300px，最多视口的 70%。
   const maximum = Math.min(geometry.available - 400, geometry.viewport * 0.7);
   if (maximum < 300) return null;
   return Math.max(300, Math.min(maximum, geometry.available * ratio));

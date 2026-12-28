@@ -117,11 +117,12 @@ export function ComposerStatus({ controller, sessionId }: { controller: Controll
   </div>;
 }
 
-function canAnnotateMessageSelection(sessionId: string): boolean {
+/** The message range behind the native action bar, or null when it cannot be annotated. */
+function messageSelection(sessionId: string): Range | null {
   const selection = window.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  if (!selection?.rangeCount || selection.isCollapsed) return null;
   const clamped = clampRangeToSource(selection.getRangeAt(0), sessionId);
-  return clamped !== null && clamped.source.source.kind === 'message';
+  return clamped?.source.source.kind === 'message' ? clamped.range : null;
 }
 
 /** Secondary pill button inside DSH's native `conversation.chat.selection-actions` bar. */
@@ -130,10 +131,10 @@ export function SelectionAction({ controller, sessionId, readText, clearSelectio
   sessionId: string;
 } & SelectionActionOwnerProps & { t: Translate }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const [eligible, setEligible] = useState(() => sessionId === state.sessionId && canAnnotateMessageSelection(sessionId));
+  const [eligible, setEligible] = useState(() => sessionId === state.sessionId && messageSelection(sessionId) !== null);
   useEffect(() => {
     const sync = () => {
-      setEligible(sessionId === controller.getSnapshot().sessionId && canAnnotateMessageSelection(sessionId));
+      setEligible(sessionId === controller.getSnapshot().sessionId && messageSelection(sessionId) !== null);
     };
     sync();
     document.addEventListener('selectionchange', sync);
@@ -150,10 +151,8 @@ export function SelectionAction({ controller, sessionId, readText, clearSelectio
     onPointerDown={event => { event.preventDefault(); }}
     onClick={() => {
       if (readText() === null) { dismiss(); return; }
-      const selection = window.getSelection();
-      if (!selection?.rangeCount || selection.isCollapsed) { dismiss(); return; }
-      const selected = selection.getRangeAt(0).cloneRange();
-      if (controller.annotateSelection(selected, sessionId)) clearSelection();
+      const selected = messageSelection(sessionId);
+      if (selected && controller.annotateSelection(selected.cloneRange(), sessionId)) clearSelection();
       dismiss();
     }}
   >{label}</button>;

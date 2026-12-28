@@ -1,12 +1,12 @@
 // 客户端入口：侧栏面板入口、主面板、会话记录预览、已归档会话的输入框接管，
 // 侧栏会话右键菜单里的“在历史会话中查看”，以及打开本页的快捷键。
 import type {
-  ClientContext, Observable, RemoteFailure, ResourceProvider, SessionReference, SessionSearchItem, WorkspaceArchiveError,
+  ClientContext, Observable, RemoteFailure, ResourceProvider, SessionReference, WorkspaceArchiveError,
 } from './host.ts';
 import { ArchiveIcon, EyeIcon } from './icons.tsx';
 import { EN, LOCALE_NS, ZH } from './locale.ts';
 import { ALL_GROUP } from './model.ts';
-import { PREVIEW_SLOT, SessionHistoryPage, type PageInjected, type PreviewValue } from './page.tsx';
+import { PREVIEW_SLOT, SessionHistoryPage, type ContentHits, type PageInjected, type PreviewValue } from './page.tsx';
 import {
   ArchivedComposer, PreviewConversation, type ActionResult, type ArchivedComposerInjected, type PreviewConversationInjected,
 } from './preview.tsx';
@@ -82,7 +82,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => installStyle(document), `${PLUGIN}: stylesheet`);
 
   const store = createBrowserStore();
-  /** 宿主是否开启了对话全文检索；第一次检索失败并说明已关闭后改为 false。 */
+  /** 宿主能否检索对话内容；第一次检索得知不可用后改为 false。 */
   const contentIndex = createValue(true);
   const searchFocus = createValue(false);
   const localeId: Observable<string> = {
@@ -119,15 +119,36 @@ export function apply(ctx: ClientContext): void {
   };
   ctx.effect(() => ctx.resources.register(provider), `${PLUGIN}: preview resource`);
 
-  const searchContent = async (query: string, signal: AbortSignal): Promise<readonly SessionSearchItem[]> => {
-    const result = await ctx.sessions.search(query, signal);
+  const searchContent = async (query: string, signal: AbortSignal, refresh: boolean): Promise<ContentHits> => {
+    const hits = new Map<string, string>();
+    if (ctx.sessions.searchStream !== undefined) {
+      let indexing = false;
+      const frames = ctx.sessions.searchStream({ query, archived: 'include', expanded: true, continuation: refresh }, signal);
+      for await (const frame of frames) {
+        if (frame.type === 'done') {
+          contentIndex.set(frame.available);
+          indexing = !frame.complete && (frame.progress?.state ?? 'indexing') === 'indexing';
+          break;
+        }
+        // 只命中标题时片段就是标题，行里已经有了。
+        for (const item of frame.items) hits.set(item.sessionId, item.field === 'title' ? '' : item.snippet);
+      }
+      return { hits, indexing };
+    }
+    // 以下是 0.3 的接口，不再支持 0.3 后删掉。
+    const result = await ctx.sessions.search?.(query, signal);
+    if (result === undefined) {
+      contentIndex.set(false);
+      return { hits, indexing: false };
+    }
     if (!result.ok) {
-      // 全文索引默认关闭（session-query-sqlite 的 openAt: never），宿主只返回这条说明，没有专用错误码。
+      // 0.3 的全文索引默认关闭（session-query-sqlite 的 openAt: never），宿主只返回这条说明，没有专用错误码。
       if (/disabled/i.test(result.error.message)) contentIndex.set(false);
       throw new Error(result.error.message);
     }
     contentIndex.set(true);
-    return result.value.items;
+    for (const item of result.value.items) hits.set(item.sessionId, item.snippet);
+    return { hits, indexing: false };
   };
   const pageInjected: PageInjected = {
     hooks: { browser: store, localeId, contentIndex, searchFocus },

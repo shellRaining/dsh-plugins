@@ -23,7 +23,7 @@ feat/261022/add dark mode to settings
 
 ## 要求
 
-- dsh `>=0.2.1-rc.2 <0.4.0`
+- dsh `>=0.2.1-rc.2 <0.5.0`
 - Node.js 24.9 及以上
 
 dsh 同一时间只允许一个异步标题 provider。本包的 bundle 会禁用自带的 `session-title-llm`，不要同时启用别的 provider（比如 all-prompts 那个 bundle）。
@@ -76,6 +76,8 @@ dsh plugin --profile web add @shellraining/dsh-session-auto-rename
 
 配置无效时插件在激活阶段报错，并指出字段名。
 
+dsh 0.4 新增了辅助模型设置，自带的标题插件改从 `auxiliary-model-session-title` 这一行读取模型。本插件不读这一行，也不跟随「设置 → 模型」里的辅助模型，`provider` 和 `model` 仍写在 `session-title-layout` 下。如果按 dsh 升级指南把它们移走，标题请求会改用会话主路由。启用本插件后，「插件 → 内置」里不再出现「会话标题」的模型设置页。
+
 ## 行为
 
 - 模型回复不可用（没有 JSON、没有 summary，或 `type` 不在允许列表）时本次调用失败，会话保留当前标题，不会猜一个。
@@ -85,7 +87,7 @@ dsh plugin --profile web add @shellraining/dsh-session-auto-rename
 
 ## 隐私
 
-标题生成会把你的提示词发给所配置的模型路由。使用 `all-prompts` 时，每条新消息都会触发一次。请把 `provider` 和 `model` 指向你放心发送提示词的路由。
+标题生成会把你的提示词发给所配置的模型路由。使用 `all-prompts` 时，每条新消息都会触发一次。请把 `provider` 和 `model` 指向你放心发送提示词的路由。如果这条路由是 DeepSeek 官方接口，并且开启了 Session Log 上传（dsh 默认开启），请求还会附带待上传的会话事件和环境信息。
 
 ## 开发
 

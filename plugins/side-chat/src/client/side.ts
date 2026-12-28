@@ -1,8 +1,9 @@
 // 侧边会话的创建与回收。
 //
-// `/side`、`/btw` 和引导页卡片都先在侧栏打开一个启动页（kind `side-chat`）。启动页以 `origin: 'side'`
-// 派生主会话、补上主会话之后切换的模型、发出问题，再在原位换成 DSH 内置的会话标签（ui-subagent 的
-// `subagentchat`）。关闭它的侧栏标签时归档。
+// `/side`、`/btw` 和引导页卡片都先在侧栏打开一个启动页（kind `side-chat`）。启动页请宿主端以
+// `origin: 'side'` 派生主会话、给标题加编号、补上主会话之后切换的模型、发出问题，再在原位换成 DSH 内置的
+// 会话标签（ui-subagent 的 `subagentchat`）。关闭它的侧栏标签时归档。
+import { forkTitle, requestFork } from './fork.ts';
 import type { ModelSelection, SessionBinding, SessionReference, SessionRemote, SessionsService, Store } from './host.ts';
 
 /** 启动页的 kind，沿用旧版侧边对话标签的值，刷新后恢复的旧标签仍有类型认领。 */
@@ -163,7 +164,7 @@ function messageOf(error: unknown): string {
 }
 
 /**
- * 一个启动页标签上的一次创建：派生、补选模型、发送问题。
+ * 一个启动页标签上的一次创建：派生、改标题、补选模型、发送问题。
  * 失败后重试只补做没完成的步骤，不会再派生一个会话。
  */
 export class Launch implements Store<LaunchState> {
@@ -172,9 +173,10 @@ export class Launch implements Store<LaunchState> {
   private prompt = '';
   private childId: string | undefined;
   private reference: SessionReference | undefined;
+  private titled = false;
   private modelChecked = false;
   private prompted = false;
-  /** 派生、补选模型和发送都已完成。 */
+  /** 以上步骤都已完成。 */
   private settled = false;
   private discarded = false;
   private closed = false;
@@ -260,6 +262,13 @@ export class Launch implements Store<LaunchState> {
     const parentNext = nextSelection(sessions.binding(this.parentId));
     const childId = this.childId ?? await this.fork();
     this.checkAbandoned();
+    await this.listed(childId);
+    this.checkAbandoned();
+    if (!this.titled) {
+      await this.rename(childId);
+      this.checkAbandoned();
+      this.titled = true;
+    }
     const reference = this.reference ?? sessions.retain(childId, { source: REFERENCE_SOURCE });
     this.reference = reference;
     let binding: SessionBinding;
@@ -293,28 +302,40 @@ export class Launch implements Store<LaunchState> {
     if (!canForkSession(this.deps.sessions, this.parentId)) {
       throw new Failure('ineligible', '');
     }
-    const remember = (childId: string): void => {
-      this.childId = childId;
-      this.deps.tracked.add(childId);
-    };
+    const reply = await requestFork(this.parentId);
+    if (!reply.ok) throw new Failure(reply.code === FORK_UNAVAILABLE ? 'fork-unavailable' : 'create', reply.message);
+    this.childId = reply.sessionId;
+    this.deps.tracked.add(reply.sessionId);
+    return reply.sessionId;
+  }
+
+  /** 等子会话出现在会话列表里，之后才能保留它。DSH 通过事件流通知新会话，可能晚于派生接口的响应。 */
+  private listed(childId: string): Promise<void> {
+    const { list } = this.deps.sessions;
+    const known = (): boolean => list.getSnapshot().byId[childId] !== undefined;
+    if (known()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const settle = (): void => {
+        unsubscribe();
+        this.signal.removeEventListener('abort', settle);
+        resolve();
+      };
+      const unsubscribe = list.subscribe(() => { if (known()) settle(); });
+      this.signal.addEventListener('abort', settle, { once: true });
+    });
+  }
+
+  /** 失败不影响创建：侧边会话沿用主会话的标题。 */
+  private async rename(childId: string): Promise<void> {
+    const { byId } = this.deps.sessions.list.getSnapshot();
+    const title = byId[this.parentId]?.title;
+    if (title === undefined) return;
+    const taken = new Set(Object.values(byId).flatMap(summary => summary?.title ?? []));
     try {
-      const childId = await this.deps.sessions.fork({
-        sessionId: this.parentId,
-        increaseTitle: true,
-        origin: 'side',
-        onCreated: remember,
-      });
-      remember(childId);
-      return childId;
+      const result = await this.deps.remote.rename({ sessionId: childId, title: forkTitle(title, taken) });
+      if (!result.ok) console.warn(`[side-chat] rename failed: ${result.error.code}: ${result.error.message}`);
     } catch (error) {
-      // 子会话已经建好、只是改标题失败时照常继续。
-      if (this.childId !== undefined) {
-        console.warn('[side-chat] forked session was not renamed', error);
-        return this.childId;
-      }
-      const rpc = rpcFailureOf(error);
-      if (rpc?.code === FORK_UNAVAILABLE) throw new Failure('fork-unavailable', rpc.message);
-      throw new Failure('create', rpc?.message ?? messageOf(error));
+      console.warn('[side-chat] rename failed', error);
     }
   }
 

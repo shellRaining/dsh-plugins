@@ -1,6 +1,6 @@
 /**
  * Visual parity with the host Markdown sheet: ui-primitives
- * `MarkdownText.module.css` 0.3.0-rc.3 (MIT, Copyright (c) 2026 DeepSeek),
+ * `MarkdownText.module.css` 0.4.0-rc.1 (MIT, Copyright (c) 2026 DeepSeek),
  * body and compact variants, with the CSS-module classes renamed to `dsh-sd-*`.
  * Inline code stays `display: inline` with cloned box decoration (plugin
  * change) so streamed characters wrap and fade inside the chip.
@@ -41,6 +41,9 @@ export const MARKDOWN_CSS = `
   border-bottom: 2px solid rgb(255 255 255 / 0);
   margin-left: -3px;
   margin-right: -3px;
+  -webkit-user-drag: none;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .dsh-sd-md a:focus {
   outline: none;
@@ -164,6 +167,8 @@ export const MARKDOWN_CSS = `
   color: var(--dsw-alias-link);
   text-decoration: none;
   cursor: pointer;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .dsh-sd-file-link { max-width: 100%; text-align: inherit; }
 .dsh-sd-file-mention:focus {

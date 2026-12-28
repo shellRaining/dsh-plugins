@@ -2,7 +2,7 @@ import type { MarkdownFileMentions } from '@deepseek-ai/dsh-client-ui-primitives
 import type { ComponentType, HTMLAttributes, ReactNode, Ref } from 'react';
 
 // Minimal structural slice of the DSH client contracts this plugin consumes
-// (checked against 0.2.3-alpha.2 and 0.3.0-rc.1): the keyed `conversation.chat.node` seat of
+// (checked against 0.3.0-rc.5 and 0.4.0-rc.1): the keyed `conversation.chat.node` seat of
 // ui-chat, its assistant-step node and entry inject, the root `useContextMenu`
 // prop, and the root-scoped content Factories. Re-check these against ui-chat's
 // AssistantNodeView and its assistant-step registration on every DSH upgrade.
@@ -71,7 +71,7 @@ export type FileMentionsSource = (
 /** Session-scoped targets of the root `useContextMenu` prop (subset of ui-context-menu's map). */
 export type ContextMenuTarget = {
   kind: 'file';
-  value: { sessionId: string; path: string; line?: number };
+  value: { sessionId: string; path: string; line?: number; hostId?: string };
 };
 
 /** Root standard prop of ui-context-menu; absent when that plugin is not loaded. */
@@ -92,6 +92,7 @@ export interface AssistantInjected {
   hooks: { presentation: Observable<PresentationPolicy> };
   fileMentions: FileMentionsSource | undefined;
   resolveFilePath: ((path: string) => string) | undefined;
+  resolveFileHost: (() => string | undefined) | undefined;
 }
 
 /**
@@ -109,6 +110,7 @@ export interface AssistantNodeProps {
   useContextMenu?: UseContextMenu | undefined;
   fileMentions?: FileMentionsSource | undefined;
   resolveFilePath?: ((path: string) => string) | undefined;
+  resolveFileHost?: (() => string | undefined) | undefined;
   useDisclosure: () => { expanded: boolean; toggle: () => void };
   useGroupAction: (hidden: boolean, reveal: () => void) => Ref<HTMLDivElement>;
   useTurnData: (key: 'turn-tail') => TurnTail | undefined;

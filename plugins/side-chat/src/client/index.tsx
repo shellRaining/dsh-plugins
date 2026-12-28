@@ -14,6 +14,7 @@ const PLUGIN_NAME = 'dsh-side-chat';
 const GUIDE_KIND = 'guide';
 
 export const name = PLUGIN_NAME;
+// DSH 0.4 把关联服务的键名改成 `remote:session`，旧写法仍可用；0.3 只认 `.`，不再支持 0.3 后再换。
 export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs', 'locale', 'sessions', 'remote', 'remote.session'];
 
 export function apply(ctx: ClientContext): void {

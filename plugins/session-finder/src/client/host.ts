@@ -1,5 +1,5 @@
 // The slice of the DSH browser runtime this plugin uses, checked against the
-// 0.3.0-rc.3 sources. Structural only: no Harness client package is
+// 0.3.0-rc.5 and 0.4.0-rc.1 sources. Structural only: no Harness client package is
 // imported at runtime except ui-primitives, which the module table provides.
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { ComponentType } from 'react';

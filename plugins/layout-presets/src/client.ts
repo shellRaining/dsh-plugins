@@ -67,11 +67,12 @@ function install(layout: unknown): () => void {
   function schedule(): void {
     if (!disposed && !raf) raf = requestAnimationFrame(tick);
   }
-  // 右栏打开时传入框架宽度，先同步宿主的视口测量；关闭时和拖动中不需要。
-  function setWidth(width: number, viewport = 0): void {
+  // instant 只在右栏打开时传，见 LayoutBridge.setWidth。
+  // viewport 是框架宽度，右栏打开时先同步宿主的视口测量；关闭时和拖动中不需要。
+  function setWidth(width: number, instant = false, viewport = 0): void {
     try {
       if (viewport > 0) bridge?.setViewport(viewport);
-      bridge?.setWidth(width);
+      bridge?.setWidth(width, instant);
       applied = width;
     } catch (error) {
       console.warn('[layout-presets] Width API failed; plugin disabled.', error);
@@ -97,7 +98,7 @@ function install(layout: unknown): () => void {
     const current = drag;
     if (!current) return null;
     const geometry = current.frame === frame && measure(current.frame);
-    if (!geometry || current.frame.hasAttribute('data-animating')) {
+    if (!geometry || geometry.animating) {
       releaseDrag();
       schedule();
       return null;
@@ -118,7 +119,7 @@ function install(layout: unknown): () => void {
     const width = desiredWidth(geometry, next);
     if (width === null) return null;
     // 宿主写入相同值时不会通知订阅者，逐帧调用不会形成循环。
-    if (Math.abs(width - geometry.preferred) >= 0.5) setWidth(width);
+    if (Math.abs(width - geometry.preferred) >= 0.5) setWidth(width, geometry.instant);
     return current.snapped ?? width / geometry.available;
   }
 
@@ -165,7 +166,7 @@ function install(layout: unknown): () => void {
     if (geometry.handle.hasAttribute('data-dragging')) return;
     const width = desiredWidth(geometry, ratio);
     if (width === null || Math.abs(width - geometry.preferred) < 1) return;
-    setWidth(width, geometry.frame.getBoundingClientRect().width);
+    setWidth(width, geometry.instant, geometry.frame.getBoundingClientRect().width);
   }
 
   function onDoubleClick(event: MouseEvent): void {
@@ -178,7 +179,7 @@ function install(layout: unknown): () => void {
     if (event.button !== 0 || !event.isPrimary || drag || !frame) return;
     const handle = rightHandle(event.target, frame);
     const geometry = handle && measure(frame);
-    if (!handle || !geometry || frame.hasAttribute('data-animating') || frame.hasAttribute('data-dragging')) return;
+    if (!handle || !geometry || geometry.animating || frame.hasAttribute('data-dragging')) return;
     const scale = frame.getBoundingClientRect().width / geometry.viewport;
     if (!Number.isFinite(scale) || scale <= 0) return;
     // 在宿主 React 处理前接管这一条手柄，避免两个 rAF 写入者争抢宽度。

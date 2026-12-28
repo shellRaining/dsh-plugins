@@ -10,7 +10,9 @@
 
 ## 兼容性
 
-需要 DSH 0.2.3-alpha.2 及以上、0.4.0 以下的版本，依赖其中把普通会话放进右侧栏的会话标签。包中的 DSH 版本范围只限制安装候选，不保证范围内所有版本都兼容。
+需要 DSH 0.2.3-alpha.3 及以上、0.5.0 以下的版本，依赖其中把普通会话放进右侧栏的会话标签。包中的 DSH 版本范围只限制安装候选，不保证范围内所有版本都兼容。
+
+派生由插件的宿主端完成，因为 DSH 0.4 起浏览器端派生的只能是普通会话，会出现在左侧列表里。更新插件后要重启 DSH，否则派生会失败，并提示宿主端没有响应。
 
 0.1.10 及更早的版本用的是不出现在会话列表里的临时会话，界面也由插件自己绘制。升级前打开的旧侧边对话标签，刷新后会变成一个启动页，可以点按钮重新派生，也可以直接关掉。
 
@@ -22,7 +24,7 @@ dsh plugin --profile web add @shellraining/dsh-side-chat
 
 ## 开发
 
-开发使用仓库根目录的 Node 24.9+ / pnpm 环境，依赖版本统一由根 `pnpm-workspace.yaml` 的 catalog 管理。插件只有客户端逻辑，宿主入口 `src/index.ts` 是空实现；`build.ts` 调用共享 Vite 构建，构建前先执行 TypeScript 7 原生 `tsc` 类型检查。
+开发使用仓库根目录的 Node 24.9+ / pnpm 环境，依赖版本统一由根 `pnpm-workspace.yaml` 的 catalog 管理。宿主端 `src/host` 只提供一个派生接口：DSH 有 `ctx.sessionController.forkSession`（0.4 起）时用它，没有时用 0.3 接受 `origin: 'side'` 的 `fork`；两端的接口约定在 `src/shared/protocol.ts`，其余逻辑都在 `src/client`。`build.ts` 调用共享 Vite 构建，构建前先执行 TypeScript 7 原生 `tsc` 类型检查。
 
 ```sh
 pnpm --filter @shellraining/dsh-side-chat build

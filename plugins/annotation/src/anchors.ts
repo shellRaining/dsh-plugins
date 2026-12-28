@@ -1,4 +1,4 @@
-import { MAX_TEXT, type Annotation, type Source } from './model.ts';
+import { FILE_URL, MAX_TEXT, type Annotation, type Source } from './model.ts';
 
 export const MESSAGE = '[data-chat-flow-kind="assistant-step"][data-chat-anchor-key]';
 export const FILE_TEXT = '[data-document-markdown], [data-textpreview-plain], [data-code-preview] [data-code-block-content]';
@@ -35,8 +35,8 @@ export function sourceOf(node: Node, sessionId: string): SourceRoot | null {
     if (file.querySelector('.cm-editor')) return null;
     const preview = file.closest('[data-textpreview-state="text"][data-textpreview-url]');
     const url = preview?.getAttribute('data-textpreview-url') ?? '';
-    const match = /^dsh-resource:\/\/file\/session\/([^/]+)\/(.+)$/.exec(url);
-    if (!match?.[1] || !match[2] || /[?#\u0000-\u001f]/.test(url)) return null;
+    const match = FILE_URL.exec(url);
+    if (!match?.[1] || !match[2] || /[\u0000-\u001f]/.test(url)) return null;
     try {
       if (decodeURIComponent(match[1]) !== sessionId) return null;
       const path = match[2].split('/').map(decodeURIComponent).join('/');
@@ -99,9 +99,36 @@ function rangeAt(index: TextIndex, start: number, end: number): Range | null {
   return range;
 }
 
+const HIDDEN = '[data-text-interaction-exclude], [hidden], [inert], [aria-hidden="true"], .sr-only';
+
+/** The same rules DSH's own selection bar applies: hidden content and `user-select: none` never end up in a selection. */
+function selectable(element: Element): boolean {
+  if (element.closest(HIDDEN) || getComputedStyle(element).visibility === 'hidden') return false;
+  let userSelect = 'auto';
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.display === 'none') return false;
+    if (userSelect === 'auto') userSelect = style.userSelect;
+  }
+  return userSelect !== 'none';
+}
+
+/** Whether `tail`, which starts at the end of `root`, holds text the user can select. */
+function hasSelectableText(tail: Range, root: HTMLElement): boolean {
+  const walker = document.createTreeWalker(tail.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  let last: Node = root;
+  while (last.lastChild) last = last.lastChild;
+  walker.currentNode = last;
+  for (let node = walker.nextNode(); node && tail.comparePoint(node, 0) <= 0; node = walker.nextNode()) {
+    const text = (node as Text).data.slice(0, node === tail.endContainer ? tail.endOffset : undefined);
+    if (text.trim() && node.parentElement && selectable(node.parentElement)) return true;
+  }
+  return false;
+}
+
 /**
- * Clamp a selection that ends past its source with only trailing whitespace
- * (such as triple-clicking the last paragraph of a message or file preview).
+ * Clamp a selection that ends past its source with nothing more to select there, such as
+ * triple-clicking the last paragraph of a message: the range then runs over the action row below it.
  */
 export function clampRangeToSource(range: Range, sessionId: string): { range: Range; source: SourceRoot } | null {
   const start = sourceOf(range.startContainer, sessionId);
@@ -110,7 +137,7 @@ export function clampRangeToSource(range: Range, sessionId: string): { range: Ra
   if (!start.root.contains(range.endContainer)) {
     const tail = range.cloneRange();
     tail.setStart(start.root, start.root.childNodes.length);
-    if (tail.toString().trim() !== '') return null;
+    if (tail.toString().trim() !== '' && hasSelectableText(tail, start.root)) return null;
     const clamped = range.cloneRange();
     clamped.setEnd(start.root, start.root.childNodes.length);
     if (clamped.collapsed) return null;

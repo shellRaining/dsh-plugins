@@ -1,5 +1,5 @@
 // The slice of DSH Host services this plugin uses, checked against the
-// 0.2.3-alpha.2 and 0.3.0-rc.1 sources. Kept structural so the bundle imports
+// 0.3.0-rc.5 and 0.4.0-rc.1 sources. Kept structural so the bundle imports
 // no Harness package at runtime; when DSH changes one of these, adjust it here.
 
 export interface SessionHeader {
@@ -47,13 +47,16 @@ export interface LiveSession {
 }
 
 export interface Workspace {
-  readonly path: string;
   readonly title: string;
   readonly sessionIds: readonly string[];
+  /** Since DSH 0.4, where a member Session's cwd may differ from the workspace's main directory. */
+  readonly defaultEnvironmentId?: string;
 }
 
 export interface WorkspaceRegistry {
   list(): readonly Workspace[];
+  /** Since DSH 0.4; earlier registries only list members whose cwd is the workspace's directory. */
+  readonly environments?: { mainDirectory(environmentId: string): string };
 }
 
 export interface PeerPrincipal {

@@ -64,7 +64,7 @@ export const css = `
     min-height: 0;
   }
   /* 正文左右边距从 32px 收到 16px，与输入框外沿对齐。 */
-  [data-conversation-overscroll] > [tabindex="-1"] {
+  [tabindex="-1"]:has(> [data-chat-flow]) {
     padding-inline: 16px;
   }
   /* 每轮末尾去掉赞、踩（插槽外壳带内联 display: contents，只能用 !important 盖过）和这一轮的用量。 */

@@ -89,7 +89,7 @@ npm 上还没有这个包时，按仓库[质量与验证](../../docs/quality.md)
 | 依赖 | 用途与风险 |
 | --- | --- |
 | `[data-conversation-tabs]` 及其第一个标签的 `aria-selected`、外层 `header[data-window-drag]` | 判断停在“对话”视图时隐藏标签行和后面的“更多视图”按钮，并去掉顶栏 76px 的最小高度。第一个标签不再是“对话”时会在错误的视图上隐藏。 |
-| `[data-conversation-overscroll] > [tabindex="-1"]` | 对话正文的滚动外壳（宿主 ChatView 的 `.scroll`），改它的左右内边距。 |
+| `[tabindex="-1"]:has(> [data-chat-flow])` | 对话正文的滚动外壳（宿主 ChatView 的 `.scroll`），改它的左右内边距。 |
 | `[data-turn-tail]` 里 `data-plugin="@deepseek-ai/dsh-client-ui-message-feedback"` 的插槽外壳，以及 `[data-clock="end"]` 里 `aria-haspopup="dialog"` 的按钮 | 赞踩和单轮用量。用量按钮的外壳留在原处，时间前会多出 8px 间隙。 |
 | `[data-chat-flow-kind="user"]`、`[data-message-bubble]`、`[data-clock="start"]` | 你发的消息、它的气泡和下面的操作行。插件在展开的那条消息上写 `data-dsh-mobile-actions`。 |
 | `span[data-composer-stat="activity"]` | 输入框下方的轮数、步数和速度。 |
@@ -104,7 +104,7 @@ npm 上还没有这个包时，按仓库[质量与验证](../../docs/quality.md)
 - 遮罩的模糊被去掉了；侧栏自身的背景（包括 Fluent 主题的亚克力模糊）不变，拖动时的帧率取决于主题。
 - 只适配左侧会话栏。右栏（文件、浏览器、终端）仍用顶栏按钮开关。
 
-依据 DSH `0.3.0-rc.2` 的 `@deepseek-ai/dsh-client-ui-layout` 与 `@deepseek-ai/dsh-client-ui-sidebar` 源码实现。升级 DSH 后先核对上表的属性和结构，再在手机上实际滑一遍：打开、关闭、拖一半松手弹回、快速甩动、上下滚动对话、横向滚动宽表格、选文字。类型检查和构建不能替代这些页面验收。
+依据 DSH `0.3.0-rc.2` 的 `@deepseek-ai/dsh-client-ui-layout` 与 `@deepseek-ai/dsh-client-ui-sidebar` 源码实现，并按 `0.4.0-rc.1` 的源码核对过。升级 DSH 后先核对上表的属性和结构，再在手机上实际滑一遍：打开、关闭、拖一半松手弹回、快速甩动、上下滚动对话、横向滚动宽表格、选文字。类型检查和构建不能替代这些页面验收。
 
 ## 许可
 

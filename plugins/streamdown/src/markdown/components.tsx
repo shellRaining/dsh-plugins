@@ -1,9 +1,13 @@
 import {
   classifyLinkPath, DraggableImage, FenceCodeBlock, FenceMathBlock, HoverCard,
   IconLoadingOutlineRegular, ImageLightbox, LinkIconMedium, useMarkdownDelegate,
+  type MarkdownFileMentions,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { Element, ElementContent } from 'hast';
-import { type CSSProperties, type ReactNode, useCallback, useRef, useState } from 'react';
+import {
+  type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+  useCallback, useRef, useState,
+} from 'react';
 import type { Components } from 'hast-util-to-jsx-runtime';
 
 import {
@@ -92,6 +96,47 @@ function Pre({ node }: HastProps) {
   return <div ref={fadeRef} className={md.fenceSeat}>{defaultBlock}</div>;
 }
 
+/** The host's guard (0.4): a click that ends a text selection, or repeats, does not follow the link. */
+function useSelectionClickGuard() {
+  const origin = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    origin.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
+  }, []);
+  const suppressed = useCallback((event: ReactMouseEvent<HTMLElement>): boolean => {
+    const start = origin.current;
+    origin.current = null;
+    if (event.detail > 1) return true;
+    if (event.detail === 0) return false;
+    if (start !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return true;
+    return event.currentTarget.ownerDocument.getSelection()?.isCollapsed === false;
+  }, []);
+  return { onPointerDown, suppressed };
+}
+
+function FileMentionButton({ path, mention, children }: {
+  path: string;
+  mention: NonNullable<ReturnType<MarkdownFileMentions['resolve']>>;
+  children: ReactNode;
+}) {
+  const { onPointerDown, suppressed } = useSelectionClickGuard();
+  return (
+    <button
+      type="button"
+      className={md.fileMention}
+      title={mention.title}
+      aria-label={mention.label}
+      onPointerDown={onPointerDown}
+      onClick={(event) => {
+        if (!suppressed(event)) mention.open();
+      }}
+      {...mention.contextMenuProps}
+    >
+      <LinkIconMedium kind={classifyLinkPath(path)} className={md.linkIcon} />
+      {children}
+    </button>
+  );
+}
+
 function Code({ node, children }: HastProps) {
   const env = useMarkdownEnv();
   const inLink = useInLink();
@@ -122,17 +167,7 @@ function Code({ node, children }: HastProps) {
   if (mention === undefined) return <code className={codeClass} style={codeStyle}>{content}</code>;
   return (
     <code className={codeClass} style={codeStyle}>
-      <button
-        type="button"
-        className={md.fileMention}
-        title={mention.title}
-        aria-label={mention.label}
-        onClick={mention.open}
-        {...mention.contextMenuProps}
-      >
-        <LinkIconMedium kind={classifyLinkPath(value)} className={md.linkIcon} />
-        {content}
-      </button>
+      <FileMentionButton path={value} mention={mention}>{content}</FileMentionButton>
     </code>
   );
 }
@@ -141,6 +176,7 @@ function Code({ node, children }: HastProps) {
 // the MarkdownDelegateProvider ui-chat mounts around the chat flow.
 function SafeLink({ href, glyph, children }: { href: string; glyph: boolean; children: ReactNode }) {
   const { openExternalLink, getTriggerProps } = useMarkdownDelegate();
+  const { onPointerDown, suppressed } = useSelectionClickGuard();
   const safe = sanitizeUrl(href);
   if (safe === '') return <>{children}</>;
   const external = ['http:', 'https:'].includes(new URL(safe).protocol);
@@ -148,11 +184,21 @@ function SafeLink({ href, glyph, children }: { href: string; glyph: boolean; chi
   return (
     <a
       href={safe}
+      draggable={glyph ? false : undefined}
       {...(external ? getTriggerProps?.({ kind: 'url', url: safe }) : {})}
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-      onClick={open === undefined ? undefined : (event) => {
+      onPointerDown={onPointerDown}
+      onDragStart={(event) => {
+        // Dragging selects the link text; pictures inside a link stay draggable.
+        if (!(event.target instanceof HTMLImageElement)) event.preventDefault();
+      }}
+      onClick={(event) => {
+        if (suppressed(event)) {
+          event.preventDefault();
+          return;
+        }
         // Modified clicks keep the browser's own behavior.
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (open === undefined || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         open(safe);
       }}
@@ -212,6 +258,7 @@ function FileLinkButton({ file, glyph, children }: { file: FileLink; glyph: bool
   const { openFile: envOpenFile, resolvePath, imageLabels } = useMarkdownEnv();
   const { openFile: delegateOpenFile, fileImages, getTriggerProps } = useMarkdownDelegate();
   const [load] = useState(nextImageLoad);
+  const { onPointerDown, suppressed } = useSelectionClickGuard();
   const openFile = delegateOpenFile ?? envOpenFile;
   if (openFile === undefined) return <>{children}</>;
   const previewable = glyph && classifyLinkPath(file.path) === 'image';
@@ -226,9 +273,13 @@ function FileLinkButton({ file, glyph, children }: { file: FileLink; glyph: bool
     <button
       type="button"
       className={`${md.fileMention} ${md.fileLink}`}
+      // DSH 0.4 leaves buttons out of quoted text unless they carry this mark; the quote then shows the path.
+      data-ref-chip=""
       title={src === undefined ? file.path : undefined}
       {...getTriggerProps?.({ kind: 'file', ...file })}
-      onClick={() => {
+      onPointerDown={onPointerDown}
+      onClick={(event) => {
+        if (suppressed(event)) return;
         if (file.line === undefined) openFile(file.path);
         else openFile(file.path, { line: file.line });
       }}

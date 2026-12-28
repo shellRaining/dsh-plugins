@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-web-selfhost",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "基于自建 SearXNG 与 Crawl4AI 的 DSH web_search / web_fetch 提供方。",
   "keywords": [
     "deepseek-harness",
@@ -41,7 +41,7 @@
   ],
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.1 <0.4.0"
+    "dsh": ">=0.2.2-rc.1 <0.5.0"
   },
   "scripts": {
     "build": "pnpm run typecheck && node build.ts && tsc -p tsconfig.json --emitDeclarationOnly",

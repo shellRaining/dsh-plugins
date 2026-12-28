@@ -2,7 +2,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type {
   Observable, RenderSlot, SelectorHook, SessionListState, SessionProviderComponent, SessionReference,
-  SessionSearchItem, Translate, UseResource, WorkspaceSnapshot,
+  Translate, UseResource, WorkspaceSnapshot,
 } from './host.ts';
 import {
   ArchiveIcon, BackIcon, CloseIcon, FolderDashedIcon, FolderIcon, LayersIcon, OpenIcon, PinIcon, SearchIcon,
@@ -17,10 +17,20 @@ import type { BrowserState, Notice } from './state.ts';
 export const PREVIEW_SLOT = 'sessionHistory.preview.conversation';
 const PAGE_SIZE = 150;
 const CONTENT_SEARCH_DELAY = 300;
+/** 索引还在建立时隔多久重查一次，逐次翻倍到上限，与宿主侧栏的搜索一致。 */
+const INDEXING_RETRY_DELAY = 2_000;
+const INDEXING_RETRY_LIMIT = 30_000;
 const STATUSES: readonly StatusFilter[] = ['all', 'active', 'archived'];
 
 export interface PreviewValue {
   readonly reference: SessionReference;
+}
+
+export interface ContentHits {
+  /** 会话 id 到对话片段；只命中标题时片段为空。 */
+  readonly hits: ReadonlyMap<string, string>;
+  /** 宿主还在建索引，结果不完整。 */
+  readonly indexing: boolean;
 }
 
 export interface PageInjected {
@@ -35,7 +45,8 @@ export interface PageInjected {
   readonly searchFocused: () => void;
   readonly openSession: (sessionId: string) => void;
   readonly archive: (sessionId: string, stopActivity: boolean) => Promise<ActionResult>;
-  readonly searchContent: (query: string, signal: AbortSignal) => Promise<readonly SessionSearchItem[]>;
+  /** `refresh` 表示索引建立期间重查同一个词。 */
+  readonly searchContent: (query: string, signal: AbortSignal, refresh: boolean) => Promise<ContentHits>;
   readonly previewAddress: (sessionId: string) => string;
 }
 
@@ -233,7 +244,7 @@ const RowView = memo(function RowView({ row, index, selected, showGroup, groupNa
           <time className="shp-row-time" dateTime={new Date(summary.updatedAt).toISOString()} title={absolute}>{time}</time>
         </span>
         {showGroup ? <span className="shp-row-group">{groupName}</span> : null}
-        {row.snippet === undefined ? null : (
+        {row.snippet === undefined || row.snippet === '' ? null : (
           <span className="shp-row-snippet" title={t('list.contentMatch')}>{row.snippet}</span>
         )}
       </button>
@@ -243,13 +254,12 @@ const RowView = memo(function RowView({ row, index, selected, showGroup, groupNa
 
 // ---- 内容检索
 
-interface ContentSearch {
+interface ContentSearch extends ContentHits {
   readonly query: string;
-  readonly hits: ReadonlyMap<string, string>;
   readonly pending: boolean;
 }
 
-const NO_CONTENT: ContentSearch = { query: '', hits: new Map(), pending: false };
+const NO_CONTENT: ContentSearch = { query: '', hits: new Map(), indexing: false, pending: false };
 
 function useContentSearch(query: string, enabled: boolean, search: PageProps['searchContent']): ContentSearch {
   const [state, setState] = useState<ContentSearch>(NO_CONTENT);
@@ -260,20 +270,25 @@ function useContentSearch(query: string, enabled: boolean, search: PageProps['se
       return undefined;
     }
     const controller = new AbortController();
-    setState(previous => ({ query: trimmed, hits: previous.query === trimmed ? previous.hits : new Map(), pending: true }));
-    const timer = setTimeout(() => {
-      search(trimmed, controller.signal).then(
-        (items) => {
-          if (controller.signal.aborted) return;
-          setState({ query: trimmed, hits: new Map(items.map(item => [item.sessionId, item.snippet])), pending: false });
-        },
-        () => {
-          if (controller.signal.aborted) return;
-          // 全文检索失败时保留标题匹配，不额外报错，与侧栏搜索一致。
-          setState({ query: trimmed, hits: new Map(), pending: false });
-        },
-      );
-    }, CONTENT_SEARCH_DELAY);
+    setState(previous => ({ ...(previous.query === trimmed ? previous : NO_CONTENT), query: trimmed, pending: true }));
+    let timer: ReturnType<typeof setTimeout>;
+    const run = (delay: number, refresh: boolean, retry: number): void => {
+      timer = setTimeout(() => {
+        search(trimmed, controller.signal, refresh).then(
+          (found) => {
+            if (controller.signal.aborted) return;
+            setState({ query: trimmed, ...found, pending: false });
+            if (found.indexing) run(retry, true, Math.min(retry * 2, INDEXING_RETRY_LIMIT));
+          },
+          () => {
+            if (controller.signal.aborted) return;
+            // 检索失败时保留已有结果和标题匹配，不额外报错，与侧栏搜索一致。
+            setState(previous => ({ ...previous, indexing: false, pending: false }));
+          },
+        );
+      }, delay);
+    };
+    run(CONTENT_SEARCH_DELAY, false, INDEXING_RETRY_DELAY);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -371,7 +386,9 @@ export function SessionHistoryPage(props: PageProps) {
               inputRef={searchRef}
               onArrowDown={enterList}
             />
-            {content.pending ? <p className="shp-hint" role="status">{t('list.searchingContent')}</p> : null}
+            {content.pending || content.indexing
+              ? <p className="shp-hint" role="status">{t(content.pending ? 'list.searchingContent' : 'list.indexingContent')}</p>
+              : null}
           </header>
           <SessionRows
             key={`${current.key}\n${browser.status}\n${browser.query}`}

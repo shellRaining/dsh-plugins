@@ -1,6 +1,8 @@
 import { AssistantNodeView } from './chat/AssistantNodeView.tsx';
 import { installBlockMotion } from './chat/blockMotion.ts';
-import { fileMentionsSource, filePathResolver, officialAssistantFace, presentationSource } from './chat/presentation.ts';
+import {
+  fileHostResolver, fileMentionsSource, filePathResolver, officialAssistantFace, presentationSource,
+} from './chat/presentation.ts';
 import { CHAT_CSS } from './chat/styles.ts';
 import type { ClientContext } from './host.ts';
 import { MARKDOWN_CSS } from './markdown/styles.ts';
@@ -44,6 +46,7 @@ export function apply(ctx: ClientContext): void {
         hooks: { presentation: presentationSource(face) },
         fileMentions: fileMentionsSource(face, ctx, sessionId),
         resolveFilePath: filePathResolver(face),
+        resolveFileHost: fileHostResolver(face),
       };
     },
   }, AssistantNodeView)), `${name}: assistant-step renderer`);

@@ -158,11 +158,12 @@ export class Indexer {
       && (set.has('subagent') || !joinsParent(snapshot.header)));
     const visibleIds = new Set(visible.map(snapshot => snapshot.header.id));
     for (const id of [...corpus.docs.keys()]) {
-      if (visibleIds.has(id)) continue;
-      corpus.delete(id);
-      // Keep the cache of a Session hidden only by the subagent switch; drop it once the log is gone.
-      if (!listed.has(id)) void cache?.remove(id).catch(() => undefined);
+      if (!visibleIds.has(id)) corpus.delete(id);
     }
+    // By listed, not visible: a Session hidden only by the subagent switch keeps its cache.
+    void cache?.prune(listed).catch((error: unknown) => {
+      this.options.logger?.warn?.(`[session-finder] removing caches of deleted Sessions failed: ${errorText(error)}`);
+    });
     this.total = visible.length;
     this.indexed = 0;
     if (rebuilding || this.state !== 'ready') this.state = 'indexing';

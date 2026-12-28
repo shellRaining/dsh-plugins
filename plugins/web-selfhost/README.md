@@ -11,7 +11,7 @@ dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自�
 
 ## 要求
 
-- dsh `>=0.2.2-rc.1 <0.4.0`
+- dsh `>=0.2.2-rc.1 <0.5.0`
 - 一个同时提供上面两个接口的服务，通过 `X-API-Key` 请求头鉴权。如果 SearXNG 和 Crawl4AI 分开部署，可以在前面加一层 nginx 统一转发。
 
 ## 安装与启用
@@ -34,8 +34,8 @@ dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自�
        fetchProvider: selfhost-crawl4ai
    ```
 
-   第二段 `web` 也可以不写，改在 GUI 的「插件 → 内置插件设置 → 网页搜索与获取」里选择提供方。注意本插件为纯宿主后端插件，不带前端配置页，`baseURL` 等插件自身参数仍需在 profile 的 `cordis.patch.yml` 中配置。
-3. 提供 API Key，三种方式按优先级排列：config 里的 `apiKey`；dsh 凭据库中名为 `CRAWL_API_KEY` 的引用；启动 dsh 的环境里的同名环境变量。`apiKey` 是明文，只适合写进不公开的私有配置，公开仓库里不要写。未配置 `baseURL` 或未提供对应凭据时，`ready()` 会返回 `false`，宿主会自动隐藏 `web_search` / `web_fetch` 工具。
+   第二段 `web` 也可以不写，改在 GUI 的「插件 → 内置 → 网页搜索与获取」（0.3 里这一组叫「内置插件配置」）里选择提供方。注意本插件为纯宿主后端插件，不带前端配置页，`baseURL` 等插件自身参数仍需在 profile 的 `cordis.patch.yml` 中配置。
+3. 提供 API Key，三种方式按优先级排列：config 里的 `apiKey`；dsh 凭据库中名为 `CRAWL_API_KEY` 的引用；启动 dsh 的环境里的同名环境变量。`apiKey` 是明文，只适合写进不公开的私有配置，公开仓库里不要写。配置了 `baseURL` 但没有可用的 Key 时，宿主会隐藏对应的 `web_search` / `web_fetch` 工具；如果固定用了这两个提供方却没有配置 `baseURL`，工具仍会显示，但每次调用都会报提供方不可用。
 
 ## 配置
 
@@ -77,6 +77,8 @@ dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自�
       fetchTimeoutMs: 90000
       searchTimeoutMs: 90000
   ```
+
+  升级 dsh 后，要以新版本自带的 `plugins` 列表为准重新改一遍。dsh 0.4 移除了 `@deepseek-ai/dsh-workflow-ptc` 和 `@deepseek-ai/dsh-tool-workflow`，而 0.3 的 `preset-standard` 和 `preset-cordis` 启用了它们，沿用旧列表会让这两个 preset 无法启动。0.4 还给 standard、ptc、cordis 新增了 `@deepseek-ai/dsh-progress-updates`，沿用旧列表会缺少它。
 
 ## 质量提示
 

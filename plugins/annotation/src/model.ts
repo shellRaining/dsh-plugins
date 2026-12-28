@@ -40,14 +40,17 @@ function object(value: unknown, name: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/** Session file address: owner session and path. Since DSH 0.4, files on a remote execution host add `?host=`. */
+export const FILE_URL = /^dsh-resource:\/\/file\/session\/([^/]+)\/([^?#]+)(?:\?host=[^&#]+)?$/;
+
 export function annotationSource(value: unknown, sessionId: string): Source {
   const source = object(value, '批注来源');
   if (source.kind === 'message') return { kind: 'message', key: boundedString(source.key, '消息来源', MAX_SOURCE, true) };
   if (source.kind !== 'file') throw new TypeError('批注必须具有明确的消息或文件来源');
   const url = boundedString(source.url, '文件来源 URL', MAX_SOURCE, true);
   const path = boundedString(source.path, '文件来源路径', MAX_SOURCE, true);
-  if (/[?#\u0000-\u001f\u007f]/.test(url) || /[\u0000-\u001f\u007f]/.test(path)) throw new TypeError('文件来源包含无效字符');
-  const match = /^dsh-resource:\/\/file\/session\/([^/]+)\/(.+)$/.exec(url);
+  if (/[\u0000-\u001f\u007f]/.test(url) || /[\u0000-\u001f\u007f]/.test(path)) throw new TypeError('文件来源包含无效字符');
+  const match = FILE_URL.exec(url);
   let owner: string | undefined;
   let decodedPath: string | undefined;
   try {

@@ -1,4 +1,4 @@
-// DSH 客户端里本插件用到的最小接口，按 0.2.3-alpha.2 与 0.3.0-rc.1 的源码核对。
+// DSH 客户端里本插件用到的最小接口，按 0.3.0-rc.5 与 0.4.0-rc.1 的源码核对。
 // 只描述结构，不导入宿主内部包；上游改动时先在这里对照。
 import type { ComponentType, ReactNode } from 'react';
 
@@ -52,7 +52,21 @@ export interface SessionReference {
 export interface SessionSearchItem {
   readonly sessionId: string;
   readonly snippet: string;
+  /** 0.4 起：片段来自哪个字段，`title` 表示只命中标题。 */
+  readonly field?: string;
 }
+
+/** 若干批 `matches` 之后以一帧 `done` 结束；失败时迭代抛错。 */
+export type SessionSearchFrame =
+  | { readonly type: 'matches'; readonly items: readonly SessionSearchItem[] }
+  | {
+    readonly type: 'done';
+    /** 宿主没有全文索引时为 false。 */
+    readonly available: boolean;
+    /** 索引还没覆盖全部会话时为 false。 */
+    readonly complete: boolean;
+    readonly progress?: { readonly state: 'indexing' | 'settled' | 'failed' };
+  };
 
 export interface SessionsService {
   readonly list: Observable<SessionListState>;
@@ -61,16 +75,25 @@ export interface SessionsService {
     readonly facets?: Readonly<Record<string, true>>;
     readonly signal?: AbortSignal;
   }): SessionReference;
-  search(query: string, signal: AbortSignal): Promise<RemoteResult<{
+  /** 0.4 用 `searchStream` 取代了它。 */
+  search?(query: string, signal: AbortSignal): Promise<RemoteResult<{
     readonly items: readonly SessionSearchItem[];
     readonly hasMore: boolean;
   }>>;
+  /** 0.4 起。默认排除已归档会话；`expanded` 把结果上限从 20 提到 100，`continuation` 表示重查同一个词。 */
+  searchStream?(request: {
+    readonly query: string;
+    readonly archived: 'include';
+    readonly expanded: true;
+    readonly continuation: boolean;
+  }, signal: AbortSignal): AsyncIterable<SessionSearchFrame>;
 }
 
 // ---- workspace-controller：ctx.workspaces
 
 export interface WorkspaceView {
   readonly workspaceId: string;
+  /** 工作区的目录；0.4 起是默认环境的主目录，会随编辑改变，也可能与其他工作区相同。 */
   readonly path: string;
   readonly title: string;
   readonly sessionIds: readonly string[];
