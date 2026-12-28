@@ -1,19 +1,17 @@
-// Everything that depends on the DSH conversation markup or on how the browser
-// shows text: where the transcript is, whether a match is on screen, folded
-// away or hidden for good, how to reveal and scroll to it, and the highlights.
-// DSH has no public API for this, so the selectors below are the plugin's only
-// contact with its DOM; when they stop matching, the bar finds nothing.
+// How the searched text sits on the page: whether a match is on screen, folded
+// away or hidden for good, how to reveal and scroll to it, what is not loaded
+// yet, and the highlights. DSH has no public API for this, so it reads DSH's
+// markup, like panes.ts; when a selector stops matching, the bar finds nothing.
 //
 // Folded turn processes are rendered with `hidden="until-found"` and expand on
 // `beforematch`, the mechanism a browser's own find uses. Revealing here follows
 // the HTML algorithm for it: fire `beforematch`, drop the attribute, open closed
 // <details> ancestors.
 
-/** The main column's transcript; nested `[data-chat-flow]` groups come after it in document order. */
-const ROOT = '[data-slot="main.conversation"] [data-chat-flow]';
-/** What a refresh observes: survives turn and Session changes inside the main conversation. */
-const WATCH = '[data-slot="main.conversation"]';
-const SCROLLER = '[data-conversation-scroll]';
+/** Scroll containers of a conversation and of a file preview. */
+const SCROLLER = '[data-conversation-scroll], [data-textpreview-body]';
+/** A file preview's button for the part it has not read yet; it is disabled while reading. */
+const UNREAD = '[data-textpreview-more]';
 const COMPOSER = '[data-composer-seat]';
 const SESSION = 'data-conversation-session';
 /** The Chat view's aside, where the Session panel docks at the top-right corner the bar would take. */
@@ -25,14 +23,6 @@ export const HIGHLIGHT_CURRENT = 'chat-find-current';
 /** Room left above a match for the bar, which floats over the transcript's top edge. */
 const TOP_CLEARANCE = 64;
 const MARGIN = 12;
-
-export function findRoot(): Element | null {
-  return document.querySelector(ROOT);
-}
-
-export function watchTarget(): Element {
-  return document.querySelector(WATCH) ?? document.body;
-}
 
 export function sessionOf(root: Element): string | null {
   return root.closest(`[${SESSION}]`)?.getAttribute(SESSION) ?? null;
@@ -47,11 +37,22 @@ export function asideOf(scroller: Element): Element | null {
   return scroller.querySelector(ASIDE);
 }
 
+/** Whether a file preview still has unread text, and whether it is reading it; null for a conversation or a whole file. */
+export function unreadText(scroller: Element): { readonly loading: boolean } | null {
+  const button = scroller.querySelector<HTMLButtonElement>(UNREAD);
+  return button === null ? null : { loading: button.disabled };
+}
+
+export function readMore(scroller: Element): void {
+  scroller.querySelector<HTMLButtonElement>(UNREAD)?.click();
+}
+
 /**
- * Where the bar hangs, in viewport coordinates: `gap` below the transcript's top
- * edge, and `gap` left of its scrollbar or of a shown Session panel.
+ * Where the bar hangs, in viewport coordinates: `gap` below the text's top
+ * edge, and `gap` left of its scrollbar or of a shown Session panel. `width` is
+ * the room it has there.
  */
-export function barCorner(scroller: HTMLElement, gap: number): { top: number; right: number } {
+export function barCorner(scroller: HTMLElement, gap: number): { top: number; right: number; width: number } {
   const box = scroller.getBoundingClientRect();
   let right = box.left + scroller.clientWidth - gap;
   const panel = scroller.querySelector(SESSION_PANEL);
@@ -59,7 +60,7 @@ export function barCorner(scroller: HTMLElement, gap: number): { top: number; ri
     const rect = panel.getBoundingClientRect();
     if (rect.width > 0) right = Math.min(right, rect.left - gap);
   }
-  return { top: box.top + gap, right };
+  return { top: box.top + gap, right, width: right - box.left - gap };
 }
 
 /** The vertical strip of `scroller` not covered by the bar above or the composer below. */

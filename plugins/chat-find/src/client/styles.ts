@@ -6,7 +6,9 @@ import { highlightCss } from './page.ts';
 
 export const barCss = `
 .cf-bar {
-  position: absolute;
+  position: fixed;
+  /* Above floating sidebar panes (60), below menus and dialogs (100 and up). */
+  z-index: 65;
   top: 56px;
   right: 16px;
   display: flex;
@@ -69,5 +71,6 @@ export const barCss = `
   white-space: nowrap;
 }
 .cf-older { flex: none; font-size: 12px; }
+.cf-note { width: auto; padding: 0 12px; font-size: 12px; color: var(--dsw-alias-label-secondary); pointer-events: none; }
 ${highlightCss()}
 `;

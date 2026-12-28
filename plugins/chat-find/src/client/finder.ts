@@ -1,9 +1,8 @@
-// One find session over the main transcript: owns the query, the matches and
-// the current match, keeps them in step with the DOM, and reports a small view
-// for the bar. A Finder lives as long as the bar is mounted.
-import {
-  findRoot, firstInView, paint, reveal, scrollerOf, scrollToRange, sessionOf, Visibility, watchTarget,
-} from './page.ts';
+// One find session over one place: owns the query, the matches and the current
+// match, keeps them in step with the DOM, and reports a small view for the bar.
+// A Finder lives as long as the bar is mounted; the place can change meanwhile.
+import { firstInView, paint, reveal, scrollerOf, scrollToRange, sessionOf, Visibility } from './page.ts';
+import { findRoot, PANE_ATTRIBUTES, paneBody, paneElement, samePlace, watchTarget, type Place } from './panes.ts';
 import { findRanges, readBlocks, type Block, type TextCache } from './text.ts';
 
 /** Matches beyond this are neither counted exactly nor highlighted. */
@@ -14,19 +13,21 @@ const REFRESH_MS = 200;
 const SETTLE_MS = 350;
 
 export interface FinderView {
-  /** The main column currently shows a transcript. */
-  readonly available: boolean;
+  /** The searched pane was closed, collapsed or left the screen with its Session. */
+  readonly gone: boolean;
+  /** The place shows text the page holds. */
+  readonly searchable: boolean;
   readonly total: number;
   /** Position of the current match, -1 without matches. */
   readonly index: number;
   /** More matches exist than were counted. */
   readonly capped: boolean;
   readonly sessionId: string | null;
-  /** The transcript's scroll container, where the bar anchors. */
+  /** The text's scroll container, or the pane without one: where the bar anchors. */
   readonly scroller: HTMLElement | null;
 }
 
-export const EMPTY_VIEW: FinderView = { available: false, total: 0, index: -1, capped: false, sessionId: null, scroller: null };
+export const EMPTY_VIEW: FinderView = { gone: false, searchable: true, total: 0, index: -1, capped: false, sessionId: null, scroller: null };
 
 export class Finder {
   private readonly cache: TextCache = new WeakMap();
@@ -44,10 +45,18 @@ export class Finder {
   private navigation = 0;
   private active = false;
 
-  constructor(private readonly publish: (view: FinderView) => void) {}
+  constructor(private place: Place, private readonly publish: (view: FinderView) => void) {}
 
   start(): void {
     this.active = true;
+    this.refresh();
+  }
+
+  /** Search somewhere else with the same query; the first match on screen there becomes the current one. */
+  moveTo(place: Place): void {
+    if (samePlace(place, this.place)) return;
+    this.place = place;
+    this.navigation++;
     this.refresh();
   }
 
@@ -102,16 +111,19 @@ export class Finder {
   }
 
   /**
-   * Follow the transcript element, which changes with the Session or the view.
+   * Follow the text's element, which changes with the Session, the view or the pane's tab.
    * @returns whether it changed.
    */
   private sync(): boolean {
-    const root = findRoot();
-    const watched = watchTarget();
+    const root = findRoot(this.place);
+    const watched = watchTarget(this.place);
     if (watched !== this.watched) {
       this.observer?.disconnect();
       this.observer = new MutationObserver(records => { this.changed(records); });
-      this.observer.observe(watched, { childList: true, subtree: true, characterData: true });
+      this.observer.observe(watched, {
+        childList: true, subtree: true, characterData: true,
+        ...this.place.kind === 'pane' ? { attributes: true, attributeFilter: PANE_ATTRIBUTES } : {},
+      });
       this.watched = watched;
     }
     if (root === this.root) return false;
@@ -122,8 +134,8 @@ export class Finder {
 
   private changed(records: readonly MutationRecord[]): void {
     const root = this.root;
-    // Typing in the composer or a title change outside the transcript needs no recount.
-    if (root !== null && root.isConnected && !records.some(record => root.contains(record.target))) return;
+    // Typing in the composer or a title change outside the text needs no recount, unless the place now shows another text.
+    if (root !== null && root.isConnected && !records.some(record => root.contains(record.target)) && findRoot(this.place) === root) return;
     this.dirty = true;
     if (this.timer !== undefined) return;
     this.timer = setTimeout(() => {
@@ -170,12 +182,13 @@ export class Finder {
     paint(this.ranges, this.ranges[this.index]);
     const root = this.root;
     this.publish({
-      available: root !== null,
+      gone: this.place.kind === 'pane' && paneElement(this.place) === null,
+      searchable: root !== null,
       total: this.ranges.length,
       index: this.index,
       capped: this.capped,
       sessionId: root === null ? null : sessionOf(root),
-      scroller: root === null ? null : scrollerOf(root),
+      scroller: root === null ? paneBody(this.place) : scrollerOf(root),
     });
   }
 

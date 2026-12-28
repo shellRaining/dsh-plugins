@@ -2,9 +2,9 @@
 // keyboard command that opens it. The bar drives a Finder (finder.ts); all
 // contact with the conversation markup lives in page.ts.
 import { FindOverlay, type HistoryState } from './bar.tsx';
-import type { ClientContext, NormalizedBinding, ShortcutContext, ShortcutResolution } from './host.ts';
+import type { ClientContext, NormalizedBinding, ShortcutContext, ShortcutPlatform, ShortcutResolution } from './host.ts';
 import { dictionaries, NS } from './locale.ts';
-import { findRoot } from './page.ts';
+import { codeViewer, findRoot, MAIN_PLACE, openCodeFind, paneElement, placeOf, type Place } from './panes.ts';
 import { ValueStore, type FindState } from './store.ts';
 
 export const name = '@shellraining/dsh-chat-find';
@@ -13,8 +13,10 @@ export const inject = ['slots', 'locale', 'shortcuts', 'sessions'];
 const COMMAND_ID = 'chat-find.open';
 /** Longest selection taken over as the query; a find bar searches words and short phrases. */
 const SEED_LIMIT = 200;
-/** Right-sidebar / floating / CodeMirror containers that own their own find or keyboard gestures. */
-const FOREIGN_FOCUS = '[data-sidebar-right-panel], [data-sidebar-right-session], [data-floating-pane], [data-dockkit-float], .cm-editor';
+/** Text editors with their own find, such as DSH's code viewer. */
+const OWN_FIND = '.cm-editor';
+/** Windows of other plugins; what they show is theirs to search. */
+const FOREIGN = '[data-floating-pane]';
 
 /** Selected page text to prefill the field with, as a browser's find bar does. */
 function selectedText(): string | null {
@@ -35,22 +37,30 @@ export function apply(ctx: ClientContext): void {
     ctx.effect(() => ctx.locale.register(NS, language, dict), `chat-find: ${language} copy`);
   }
   const t = ctx.locale.bind(NS);
-  const find = new ValueStore<FindState>({ open: false, request: 0, seed: null });
+  const find = new ValueStore<FindState>({ open: false, place: MAIN_PLACE, request: 0, seed: null, refused: null });
   let lastQuery = '';
 
-  const show = (seed: string | null): void => {
-    find.set({ open: true, request: find.getSnapshot().request + 1, seed });
-  };
-  let openQueued = false;
-  const open = (): void => {
-    if (openQueued) return;
-    openQueued = true;
-    queueMicrotask(() => { openQueued = false; });
-    show(selectedText());
-  };
   const close = (): void => {
     const state = find.getSnapshot();
     if (state.open) find.set({ ...state, open: false, seed: null });
+  };
+  const dismissRefused = (): void => {
+    const state = find.getSnapshot();
+    if (state.refused !== null) find.set({ ...state, refused: null });
+  };
+  // One key press can reach the command and the fixed-input path below; only the first one acts.
+  let queued = false;
+  const once = (run: () => void) => (): void => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => { queued = false; });
+    run();
+  };
+  const open = (place: Place): void => {
+    find.set({ open: true, place, request: find.getSnapshot().request + 1, seed: selectedText(), refused: null });
+  };
+  const refuse = (place: Place): void => {
+    find.set({ ...find.getSnapshot(), open: false, seed: null, refused: { place } });
   };
 
   ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
@@ -60,6 +70,7 @@ export function apply(ctx: ClientContext): void {
     inject: () => ({
       hooks: { find },
       close,
+      dismissRefused,
       recall: () => lastQuery,
       remember: (query: string) => { lastQuery = query; },
       history: (sessionId: string): HistoryState | null => {
@@ -72,16 +83,33 @@ export function apply(ctx: ClientContext): void {
     }),
   }, FindOverlay)), 'chat-find: bar');
 
+  const platform = (): ShortcutPlatform => {
+    const attribute = document.documentElement.dataset.platform ?? navigator.platform;
+    return ctx.shortcuts.platform
+      ?? (/darwin|mac|iphone|ipad/iu.test(attribute) ? 'macos' : /win/iu.test(attribute) ? 'windows' : 'linux');
+  };
+
   const resolveContext = (context: ShortcutContext): ShortcutResolution => {
-    // macOS/Windows Desktop priority bypasses `regions`; guard `.xterm`, embedded frames, and right-sidebar panes explicitly.
-    if (context.region !== 'page' && context.region !== 'editable') return { status: 'pass' };
+    // Web pages in the browser pane and HTML previews keep their own shortcuts.
     const source = context.source ?? 'window';
     if (source !== 'window' && source !== 'keyboard' && source !== 'menu') return { status: 'pass' };
-    if (context.target instanceof Element && context.target.closest(FOREIGN_FOCUS) !== null) return { status: 'pass' };
+    const target = context.target ?? document.activeElement;
+    if (target?.closest(OWN_FIND) != null) return { status: 'pass' };
+    // While the bar has the focus, the request is about the place it already searches.
+    const state = find.getSnapshot();
+    const place = state.open && target?.closest('.cf-bar') != null ? state.place : placeOf(target);
+    // macOS/Windows Desktop priority bypasses `regions`. Ctrl+F belongs to the shell in a terminal; ⌘F does not.
+    if (context.region === 'terminal' && (place.kind === 'main' || platform() !== 'macos')) return { status: 'pass' };
+    if (place.kind === 'main' && target?.closest(FOREIGN) != null) return { status: 'pass' };
     // Desktop bindings reach commands even under a dialog; the bar belongs to the page behind it.
     if (context.modal !== null) return { status: 'blocked', reason: 'modal' };
-    if (findRoot() === null) return { status: 'blocked', reason: 'no-conversation' };
-    return { status: 'handled', run: open };
+    if (findRoot(place) !== null) return { status: 'handled', run: once(() => { open(place); }) };
+    if (place.kind === 'main') return { status: 'blocked', reason: 'no-conversation' };
+    const viewer = codeViewer(place);
+    if (viewer !== null) return { status: 'handled', run: once(() => { close(); openCodeFind(viewer); }) };
+    return paneElement(place) === null
+      ? { status: 'blocked', reason: 'no-pane' }
+      : { status: 'handled', run: once(() => { refuse(place); }) };
   };
 
   // Desktop only: Web keeps the browser's own find, which already searches the page.
@@ -89,7 +117,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.shortcuts.register({
     id: COMMAND_ID,
     label: () => t('command'),
-    aliases: ['find', 'find in page', 'find in conversation', '查找', '会话内查找', '页内查找'],
+    aliases: ['find in page', 'find in conversation', '会话内查找', '页内查找'],
     defaults: { 'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding },
     regions: ['page', 'editable'],
     modals: [],
@@ -103,14 +131,8 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.shortcuts.observeFixedInput?.((input) => {
     if (input.type !== 'keydown') return;
     const { gesture, context } = input;
-    const desktopAttr = document.documentElement.dataset.platform;
-    const runtime = ctx.shortcuts.runtime ?? (desktopAttr === undefined ? 'web' : 'desktop');
-    const platform = ctx.shortcuts.platform ?? (
-      /darwin|mac|iphone|ipad/iu.test(desktopAttr ?? navigator.platform)
-        ? 'macos'
-        : /win/iu.test(desktopAttr ?? navigator.platform) ? 'windows' : 'linux'
-    );
-    const macos = platform === 'macos';
+    const runtime = ctx.shortcuts.runtime ?? (document.documentElement.dataset.platform === undefined ? 'web' : 'desktop');
+    const macos = platform() === 'macos';
     const primary = macos ? gesture.meta && !gesture.control : gesture.control && !gesture.meta;
     if (gesture.defaultPrevented || gesture.composing || gesture.code !== 'KeyF'
       || gesture.secondCode !== undefined || !primary || gesture.alt || gesture.shift) return;

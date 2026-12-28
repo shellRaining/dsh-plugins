@@ -4,14 +4,18 @@ import {
   Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { EMPTY_VIEW, Finder, type FinderView } from './finder.ts';
 import type { PanelInfo, SelectorHook, Translate } from './host.ts';
-import { asideOf, barCorner } from './page.ts';
+import { asideOf, barCorner, readMore, unreadText } from './page.ts';
+import { paneBody } from './panes.ts';
 import type { FindState } from './store.ts';
 import { barCss } from './styles.ts';
 
-/** Distance between the bar and the transcript's top and right edges. */
+/** Distance between the bar and the text's top and right edges. */
 const GAP = 12;
+/** How long the note on a pane that cannot be searched stays. */
+const REFUSED_MS = 2500;
 /** The Session panel slides open or closed over this long; place the bar again once it has. */
 const PANEL_MOTION_MS = 200;
 
@@ -25,6 +29,7 @@ export interface FindOverlayProps {
   readonly useFind: SelectorHook<FindState>;
   readonly usePanelInfo: SelectorHook<PanelInfo>;
   readonly close: () => void;
+  readonly dismissRefused: () => void;
   /** The query of the bar's previous opening. */
   readonly recall: () => string;
   readonly remember: (query: string) => void;
@@ -32,19 +37,20 @@ export interface FindOverlayProps {
   readonly loadOlder: (sessionId: string) => Promise<void>;
 }
 
-interface Place {
+interface Corner {
   readonly top: number;
   readonly right: number;
+  readonly maxWidth: number;
 }
 
-/** The bar's offsets inside the overlay layer it is positioned in. */
-function placeOf(bar: HTMLElement, scroller: HTMLElement): Place {
-  const layer = (bar.offsetParent ?? document.documentElement).getBoundingClientRect();
-  const corner = barCorner(scroller, GAP);
-  return { top: corner.top - layer.top, right: Math.max(GAP, layer.right - corner.right) };
+/** The bar's fixed position over a scroll container; it never grows wider than a narrow pane. */
+function cornerOf(scroller: HTMLElement): Corner {
+  const { top, right, width } = barCorner(scroller, GAP);
+  return { top, right: Math.max(GAP, document.documentElement.clientWidth - right), maxWidth: width };
 }
 
 function countText(t: Translate, term: string, view: FinderView): string {
+  if (!view.searchable) return t('refused');
   if (term === '') return '';
   if (view.total === 0) return t('none');
   return `${view.index + 1}/${view.total}${view.capped ? '+' : ''}`;
@@ -54,13 +60,14 @@ function FindBar(props: FindOverlayProps): ReactNode {
   const { t } = props;
   const request = props.useFind(state => state.request);
   const seed = props.useFind(state => state.seed);
+  const place = props.useFind(state => state.place);
   /** The field's text. */
   const [query, setQuery] = useState(() => seed ?? props.recall());
   /** What is searched: the field's text outside input-method composition. */
   const [term, setTerm] = useState(query);
   const [view, setView] = useState<FinderView>(EMPTY_VIEW);
-  const [finder] = useState(() => new Finder(setView));
-  const [place, setPlace] = useState<Place | null>(null);
+  const [finder] = useState(() => new Finder(place, setView));
+  const [corner, setCorner] = useState<Corner | null>(null);
   const [loading, setLoading] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -68,11 +75,16 @@ function FindBar(props: FindOverlayProps): ReactNode {
   const returnFocus = useRef<Element | null>(document.activeElement);
   const alive = useRef(true);
 
-  // Before the first paint, so the bar appears at its place over the transcript.
+  // Before the first paint, so the bar appears at its place over the text.
   useLayoutEffect(() => {
     finder.start();
     return () => { finder.dispose(); };
   }, [finder]);
+
+  useLayoutEffect(() => { finder.moveTo(place); }, [finder, place]);
+
+  // The pane was closed or collapsed, or its Session left the screen.
+  useEffect(() => { if (view.gone) props.close(); }, [view.gone]);
 
   useEffect(() => {
     finder.setQuery(term);
@@ -83,6 +95,8 @@ function FindBar(props: FindOverlayProps): ReactNode {
   useEffect(() => {
     const input = inputRef.current;
     if (input === null) return;
+    // A request made from another pane also decides where closing returns to.
+    if (barRef.current?.contains(document.activeElement) !== true) returnFocus.current = document.activeElement;
     if (request !== openedWith.current && seed !== null && seed !== input.value) {
       input.value = seed;
       setQuery(seed);
@@ -103,10 +117,10 @@ function FindBar(props: FindOverlayProps): ReactNode {
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (bar === null || scroller === null) {
-      setPlace(null);
+      setCorner(null);
       return undefined;
     }
-    const update = (): void => { setPlace(placeOf(bar, scroller)); };
+    const update = (): void => { setCorner(cornerOf(scroller)); };
     let settle: ReturnType<typeof setTimeout> | undefined;
     const panelMoved = (): void => {
       update();
@@ -118,6 +132,9 @@ function FindBar(props: FindOverlayProps): ReactNode {
     resize.observe(scroller);
     const aside = asideOf(scroller);
     const panel = new MutationObserver(panelMoved);
+    // Dragging a floating pane only changes its style.
+    const float = scroller.closest('[data-dockkit-float]');
+    if (float !== null) panel.observe(float, { attributes: true, attributeFilter: ['style'] });
     if (aside !== null) panel.observe(aside, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-session-panel', 'hidden'] });
     window.addEventListener('resize', update);
     return () => {
@@ -129,6 +146,7 @@ function FindBar(props: FindOverlayProps): ReactNode {
   }, [scroller]);
 
   const history = view.sessionId === null ? null : props.history(view.sessionId);
+  const unread = view.sessionId === null && scroller !== null && view.searchable ? unreadText(scroller) : null;
   const loadOlder = (): void => {
     const sessionId = view.sessionId;
     if (sessionId === null) return;
@@ -158,14 +176,8 @@ function FindBar(props: FindOverlayProps): ReactNode {
   const keepFocus = (event: { preventDefault(): void }): void => { event.preventDefault(); };
   const empty = view.total === 0;
 
-  return (
-    <div
-      ref={barRef}
-      className="cf-bar"
-      role="search"
-      aria-label={t('label')}
-      style={place === null ? undefined : { top: place.top, right: place.right }}
-    >
+  return createPortal(
+    <div ref={barRef} className="cf-bar" role="search" aria-label={t('label')} style={corner ?? undefined}>
       <input
         ref={inputRef}
         className="cf-input"
@@ -194,6 +206,19 @@ function FindBar(props: FindOverlayProps): ReactNode {
           onClick={loadOlder}
         >
           {t('older')}
+        </Button>
+      )}
+      {term !== '' && unread !== null && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="cf-older"
+          title={t('more.hint')}
+          disabled={unread.loading}
+          onMouseDown={keepFocus}
+          onClick={() => { if (scroller !== null) readMore(scroller); }}
+        >
+          {t('more')}
         </Button>
       )}
       <Button
@@ -225,11 +250,26 @@ function FindBar(props: FindOverlayProps): ReactNode {
         onMouseDown={keepFocus}
         onClick={props.close}
       />
-    </div>
+    </div>,
+    // Floating and full-screen panes lie above the overlay layer.
+    document.body,
   );
 }
 
-/** The overlay entry: the styles stay mounted, the bar only while open over a conversation. */
+/** Tells for a moment that the pane under the focus cannot be searched, so the shortcut does not seem broken. */
+function RefusedNote(props: FindOverlayProps): ReactNode {
+  const refused = props.useFind(state => state.refused);
+  useEffect(() => {
+    if (refused === null) return undefined;
+    const timer = setTimeout(props.dismissRefused, REFUSED_MS);
+    return () => { clearTimeout(timer); };
+  }, [refused]);
+  const body = refused === null ? null : paneBody(refused.place);
+  if (body === null) return null;
+  return createPortal(<div className="cf-bar cf-note" role="status" style={cornerOf(body)}>{props.t('refused')}</div>, document.body);
+}
+
+/** The overlay entry: the styles stay mounted, the bar only while open. */
 export function FindOverlay(props: FindOverlayProps): ReactNode {
   const open = props.useFind(state => state.open);
   const panel = props.usePanelInfo(info => info.activePanelId);
@@ -237,6 +277,7 @@ export function FindOverlay(props: FindOverlayProps): ReactNode {
     <Fragment>
       <style>{barCss}</style>
       {open && panel === null && <FindBar {...props} />}
+      <RefusedNote {...props} />
     </Fragment>
   );
 }
