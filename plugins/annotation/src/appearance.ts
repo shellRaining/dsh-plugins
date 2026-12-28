@@ -37,11 +37,13 @@ function valid(field: Field, value: unknown): value is string {
 export function ink(color: string): string {
   return color === 'theme' ? 'var(--dsw-alias-brand-primary)' : /^#[\da-f]{6}$/i.test(color) ? color : DEFAULT_APPEARANCE.color;
 }
-export function highlightCSS(stroke: Appearance['stroke'], color: string): string {
+/** `faint` is the lighter look of annotations kept outside the draft. */
+export function highlightCSS(stroke: Appearance['stroke'], color: string, faint = false): string {
   const tint = ink(color);
-  if (stroke === 'marker') return `background-color:color-mix(in srgb, ${tint} 32%, transparent);text-decoration:none;`;
+  if (stroke === 'marker') return `background-color:color-mix(in srgb, ${tint} ${faint ? 16 : 32}%, transparent);text-decoration:none;`;
   const line = stroke === 'underline' ? 'solid' : stroke;
-  return `background-color:transparent;text-decoration:underline ${line} ${tint};text-decoration-thickness:2px;text-underline-offset:.2em;`;
+  const lineColor = faint ? `color-mix(in srgb, ${tint} 50%, transparent)` : tint;
+  return `background-color:transparent;text-decoration:underline ${line} ${lineColor};text-decoration-thickness:2px;text-underline-offset:.2em;`;
 }
 
 // Only these small display preferences use localStorage; annotation records remain in IndexedDB.
@@ -83,6 +85,7 @@ export class AppearanceStore {
     const { stroke, color, icon } = this.state;
     this.style.textContent = `
       ::highlight(dsh-local-annotation) { ${highlightCSS(stroke, color)} }
+      ::highlight(dsh-local-annotation-kept) { ${highlightCSS(stroke, color, true)} }
       [data-local-annotation-marker], [data-local-annotation-status] .dla-number {
         --dla-ink:${ink(color)}; --dla-marker-mask:var(--dla-mask-${icon});
         --dla-marker-outline:var(--dla-outline-${icon});

@@ -62,7 +62,7 @@ function Editor({ controller, item }: { controller: Controller; item: Annotation
     <footer className="dla-footer">
       <AppearancePicker controller={controller} disabled={busy} />
       <div className="dla-save">
-        {!newItem && !state.attached.includes(item.id) ? <button type="button" className="dla-attach" disabled={busy} onClick={() => { if (controller.attach(base)) controller.close(); }}>附加到输入框</button> : null}
+        {!newItem && !state.attached.some(chip => chip.id === item.id) ? <button type="button" className="dla-attach" disabled={busy || state.loading} onClick={() => { void run(() => controller.save(base, note, true)); }}>附加到输入框</button> : null}
         <button type="button" disabled={busy || state.loading} onClick={() => { void run(() => controller.save(base, note)); }}>✓ {busy ? '保存中…' : '保存'}</button>
       </div>
     </footer>
@@ -101,16 +101,16 @@ export function ComposerStatus({ controller, sessionId }: { controller: Controll
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [sessionId, state.sessionId]);
-  const items = state.attached.flatMap(id => state.items.filter(item => item.id === id));
+  const items = state.attached.flatMap(chip => state.items.filter(item => item.id === chip.id).map(item => ({ item, number: chip.number })));
   if (sessionId !== state.sessionId || !items.length) return null;
   return <div data-local-annotation-status="" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
     onFocus={() => setOpen(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); } }}>
     <button type="button" className="dla-chip" aria-expanded={open} onClick={() => setOpen(value => !value)}>批注 ×{items.length}</button>
     {open ? <div className="dla-preview" role="region" aria-label="本条消息附带的批注">
-      {items.map(item => <div className="dla-preview-item" key={item.id}>
-        <button type="button" className="dla-summary" onClick={() => { setOpen(false); controller.openItem(item); }}><span className="dla-number" data-digits={String(item.number).length}><span>{item.number}</span></span>{brief(item.text, 100)}{item.note ? <span className="dla-preview-note">{brief(item.note, 60)}</span> : null}</button>
-        <button type="button" className="dla-icon dla-danger" title="从本条消息移除" aria-label={`从输入框移除批注 ${item.number}`} onClick={() => { controller.detach(item); }}><Close /></button>
+      {items.map(({ item, number }) => <div className="dla-preview-item" key={item.id}>
+        <button type="button" className="dla-summary" onClick={() => { setOpen(false); controller.openItem(item); }}><span className="dla-number" data-digits={String(number).length}><span>{number}</span></span>{brief(item.text, 100)}{item.note ? <span className="dla-preview-note">{brief(item.note, 60)}</span> : null}</button>
+        <button type="button" className="dla-icon dla-danger" title="从本条消息移除" aria-label={`从输入框移除批注 ${number}`} onClick={() => { controller.detach(item); }}><Close /></button>
       </div>)}
       {state.error ? <p className="dla-error" role="alert">{state.error}</p> : null}
     </div> : null}

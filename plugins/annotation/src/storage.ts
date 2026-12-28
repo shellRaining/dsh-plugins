@@ -1,4 +1,4 @@
-import { MAX_ITEMS, annotationKey, copyAnnotation, type Annotation } from './model.ts';
+import { LIMIT_MESSAGE, MAX_ITEMS, annotationKey, copyAnnotation, type Annotation } from './model.ts';
 
 const DATABASE = 'dsh-local-annotation';
 const ITEMS = 'annotations';
@@ -24,9 +24,6 @@ function nextVersion(previous?: number): number {
 }
 function sortRows(rows: Annotation[]): Annotation[] {
   return rows.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-}
-function maxNumber(rows: readonly Annotation[]): number {
-  return rows.reduce((max, row) => Math.max(max, row.number), 0);
 }
 
 export class AnnotationStore {
@@ -139,16 +136,14 @@ export class AnnotationStore {
           const save = () => {
             value.updatedAt = nextVersion(old?.updatedAt);
             value.createdAt = old?.createdAt ?? value.updatedAt;
-            items.put(value); finish(undefined);
+            // 0.1.6 and earlier reject a row without a number, which would hide the whole session's annotations after a rollback.
+            items.put({ ...value, number: 0 }); finish(undefined);
           };
-          // The stored number is authoritative; callers never renumber an existing row.
-          if (old) { value.number = old.number; save(); return; }
-          const rows = items.index('sessionId').getAll(value.sessionId, MAX_ITEMS + 1);
-          rows.onsuccess = () => {
+          if (old) { save(); return; }
+          const count = items.index('sessionId').count(value.sessionId);
+          count.onsuccess = () => {
             try {
-              if (rows.result.length >= MAX_ITEMS) throw new Error(`每个会话最多保存 ${MAX_ITEMS} 条批注`);
-              // Allocated inside the write transaction, so concurrent windows never share a number.
-              value.number = maxNumber((rows.result as unknown[]).map(copyAnnotation)) + 1;
+              if (count.result >= MAX_ITEMS) throw new Error(LIMIT_MESSAGE);
               save();
             } catch (error) { abort(error); }
           };

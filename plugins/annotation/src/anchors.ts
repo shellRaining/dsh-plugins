@@ -52,15 +52,27 @@ export function sourceOf(node: Node, sessionId: string): SourceRoot | null {
   return { root, source: { kind: 'message', key: root.dataset.chatAnchorKey! } };
 }
 
-export function findRoot(source: Source, sessionId: string): HTMLElement | null {
-  const selector = source.kind === 'message'
-    ? `${MESSAGE}[data-chat-anchor-key="${CSS.escape(source.key)}"]`
-    : `[data-textpreview-url="${CSS.escape(source.url)}"] :is(${FILE_TEXT})`;
-  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+/**
+ * Mounted roots by source key. One document query serves every source: kept annotations
+ * accumulate, and most of their messages may be off the page.
+ */
+export function findRoots(sources: readonly Source[], sessionId: string): Map<string, HTMLElement> {
+  const wanted = new Set(sources.map(sourceKey));
+  const roots = new Map<string, HTMLElement>();
+  if (!wanted.size) return roots;
+  for (const element of document.querySelectorAll<HTMLElement>(`${MESSAGE}, [data-textpreview-url] :is(${FILE_TEXT})`)) {
+    const message = element.dataset.chatAnchorKey;
+    if (message !== undefined && !wanted.has(sourceKey({ kind: 'message', key: message }))) continue;
     const found = sourceOf(element, sessionId);
-    if (found && sourceKey(found.source) === sourceKey(source)) return found.root;
+    if (!found) continue;
+    const key = sourceKey(found.source);
+    if (wanted.has(key) && !roots.has(key)) roots.set(key, found.root);
   }
-  return null;
+  return roots;
+}
+
+export function findRoot(source: Source, sessionId: string): HTMLElement | null {
+  return findRoots([source], sessionId).get(sourceKey(source)) ?? null;
 }
 
 function indexText(root: HTMLElement): TextIndex | null {
@@ -164,7 +176,7 @@ export function capture(range: Range, sessionId: string): Annotation | null {
   if (!text.trim()) return null;
   const now = Date.now();
   return {
-    id: crypto.randomUUID(), sessionId, number: 0, text, note: '', source: startRoot.source, start, end,
+    id: crypto.randomUUID(), sessionId, text, note: '', source: startRoot.source, start, end,
     before: index.text.slice(Math.max(0, start - 32), start), after: index.text.slice(end, end + 32),
     createdAt: now, updatedAt: now,
   };

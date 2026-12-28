@@ -7,6 +7,7 @@ const CONVERSATION_STORE_KEY = 'dsh.conversation';
 const CLOSE = '\n</annotation>';
 const INDENT = '  ';
 
+/** A chip's number belongs to the draft that carries it, not to the stored annotation. */
 export interface ChipKey { sessionId: string; id: string; number: number }
 /** Clipboard-coordinate span of one atomic QuoteNode in `input.draft`. */
 export interface QuoteSpan { readonly offset: number; readonly length: number }
@@ -22,8 +23,8 @@ export function formatQuoteText(text: string): string {
   return text.replace(/\r\n?/gu, '\n').split('\n').map(line => `> ${line}`).join('\n');
 }
 
-export function chipRef(item: Pick<Annotation, 'sessionId' | 'id' | 'number'>): string {
-  return JSON.stringify([item.sessionId, item.id, item.number]);
+function chipRef(key: ChipKey): string {
+  return JSON.stringify([key.sessionId, key.id, key.number]);
 }
 export function parseChipRef(ref: string): ChipKey | undefined {
   try {
@@ -37,19 +38,33 @@ export function parseChipRef(ref: string): ChipKey | undefined {
 export function chipText(number: number): string { return `[批注 ${number}]`; }
 
 /** One composer chip per annotation; its label and clipboard text are fixed at insertion. */
-export function annotationChip(item: Annotation): ReferenceInsert {
-  return { source: CHIP_SOURCE, ref: chipRef(item), label: `批注 ${item.number}`, clipboardText: chipText(item.number) };
+export function annotationChip(item: Annotation, number: number): ReferenceInsert {
+  const ref = chipRef({ sessionId: item.sessionId, id: item.id, number });
+  return { source: CHIP_SOURCE, ref, label: `批注 ${number}`, clipboardText: chipText(number) };
 }
 
-/** Annotation ids the composer currently carries, in draft order. */
-export function attachedIds(input: InputState | undefined, sessionId: string | undefined): string[] {
-  const ids: string[] = [];
+function chipKeys(input: InputState | undefined): ChipKey[] {
+  const keys: ChipKey[] = [];
   for (const occurrence of input?.occurrences ?? []) {
     if (occurrence.source !== CHIP_SOURCE) continue;
     const key = parseChipRef(occurrence.ref);
-    if (key && key.sessionId === sessionId && !ids.includes(key.id)) ids.push(key.id);
+    if (key) keys.push(key);
   }
-  return ids;
+  return keys;
+}
+
+/** This session's annotations the composer currently carries, in draft order. */
+export function attachedChips(input: InputState | undefined, sessionId: string | undefined): ChipKey[] {
+  const chips: ChipKey[] = [];
+  for (const key of chipKeys(input)) {
+    if (key.sessionId === sessionId && !chips.some(chip => chip.id === key.id)) chips.push(key);
+  }
+  return chips;
+}
+
+/** Numbered after the chips already in the draft, as DSH numbers its own review comments; a new draft starts at 1. */
+export function nextNumber(input: InputState | undefined): number {
+  return chipKeys(input).reduce((max, key) => Math.max(max, key.number), 0) + 1;
 }
 
 function validOccurrences(input: InputState): boolean {
@@ -202,29 +217,31 @@ export function chipSpan(
   return { start, end: start + (after === ' ' ? 2 : 1) };
 }
 
-function instruction(number: number): string { return `请在回复中以「Annotation ${number}：」开头回应这条批注。`; }
+/** First line of blocks sent by 0.1.6 and earlier; still recognized so old messages keep their chips. */
+function legacyInstruction(number: number): string { return `请在回复中以「Annotation ${number}：」开头回应这条批注。`; }
 
 /** Model form of one chip; the user-text rule below parses exactly this layout. */
-export function annotationBlock(item: Annotation): string {
+export function annotationBlock(item: Annotation, number: number): string {
   const source = item.source.kind === 'file' ? `原文（文件 ${item.source.path}）：` : '原文：';
   const quote = item.text.split('\n').map(line => `> ${line}`).join('\n');
+  // The blank line ends the blockquote; without it Markdown reads the note as part of the quote.
   // Continuation lines are indented, so no line inside the block can read as its close tag.
-  const note = item.note.trim() ? `\n批注：${item.note.trim().split('\n').join(`\n${INDENT}`)}` : '';
-  return `\n<annotation n="${item.number}">\n${instruction(item.number)}\n${source}\n${quote}${note}${CLOSE}\n`;
+  const note = item.note.trim() ? `\n\n批注：${item.note.trim().split('\n').join(`\n${INDENT}`)}` : '';
+  return `\n<annotation n="${number}">\n${source}\n${quote}${note}${CLOSE}\n`;
 }
 
 function parseBlock(body: string, number: number): SentAnnotation | undefined {
   const lines = body.split('\n');
-  if (lines[0] !== instruction(number)) return undefined;
-  const head = /^原文(?:（文件 (.+)）)?：$/.exec(lines[1] ?? '');
+  let index = lines[0] === legacyInstruction(number) ? 1 : 0;
+  const head = /^原文(?:（文件 (.+)）)?：$/.exec(lines[index++] ?? '');
   if (!head) return undefined;
-  let index = 2;
   const quote: string[] = [];
   for (; index < lines.length && lines[index]!.startsWith('>'); index++) quote.push(lines[index]!.replace(/^> ?/, ''));
   if (!quote.length) return undefined;
   const notes: string[] = [];
   if (index < lines.length) {
-    if (!lines[index]!.startsWith('批注：')) return undefined;
+    if (lines[index] === '') index++;
+    if (!lines[index]?.startsWith('批注：')) return undefined;
     notes.push(lines[index]!.slice(3));
     for (index++; index < lines.length; index++) {
       if (!lines[index]!.startsWith(INDENT)) return undefined;

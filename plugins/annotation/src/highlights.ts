@@ -1,9 +1,11 @@
-import { Anchors, findRoot, FILE_TEXT, MESSAGE, sourceKey, sourceOf } from './anchors.ts';
+import { Anchors, findRoot, findRoots, FILE_TEXT, MESSAGE, sourceKey, sourceOf } from './anchors.ts';
 import { Markers, type MarkerRange } from './markers.ts';
 import type { Annotation, Source } from './model.ts';
 
-const NAME = 'dsh-local-annotation';
-interface HighlightSet { add(range: Range): void; delete(range: Range): void; clear(): void }
+/** Annotations in the draft, and the kept ones outside it: already sent, or removed from the draft. */
+const ATTACHED = 'dsh-local-annotation';
+const KEPT = 'dsh-local-annotation-kept';
+interface HighlightSet { priority: number; add(range: Range): void; delete(range: Range): void; clear(): void }
 interface HighlightAPI { highlights: Map<string, HighlightSet> }
 const api = CSS as typeof CSS & Partial<HighlightAPI>;
 const HighlightClass = (globalThis as unknown as { Highlight?: new () => HighlightSet }).Highlight;
@@ -11,14 +13,16 @@ interface Group { source: Source; items: Annotation[]; root: HTMLElement | null;
 
 export class Highlights {
   readonly supported = !!api.highlights && !!HighlightClass;
-  private highlight = HighlightClass ? new HighlightClass() : null;
+  private attached = HighlightClass ? new HighlightClass() : null;
+  private kept = HighlightClass ? new HighlightClass() : null;
   private groups = new Map<string, Group>();
   private anchors = new Anchors();
   private dirty = new Set<Group>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private sessionId = '';
   private markers: Markers;
-  private numbers = new Map<string, number>();
+  /** Draft numbers by annotation id; an annotation without one is only kept for review. */
+  private numbers: ReadonlyMap<string, number> = new Map();
   private observer = new MutationObserver(records => {
     let addedSource = false;
     for (const record of records) {
@@ -45,15 +49,17 @@ export class Highlights {
 
   constructor(open: (item: Annotation) => void) {
     this.markers = new Markers(open);
-    if (this.highlight) api.highlights?.set(NAME, this.highlight);
+    if (this.kept) api.highlights?.set(KEPT, this.kept);
+    if (this.attached) {
+      this.attached.priority = 1;
+      api.highlights?.set(ATTACHED, this.attached);
+    }
   }
 
-  update(sessionId: string, items: readonly Annotation[]): void {
+  update(sessionId: string, items: readonly Annotation[], numbers: ReadonlyMap<string, number>): void {
     this.reset();
     this.sessionId = sessionId;
-    // Saved rows keep their stored number; an unsaved selection previews the next one.
-    const next = items.reduce((max, item) => Math.max(max, item.number), 0) + 1;
-    for (const item of items) this.numbers.set(item.id, item.number || next);
+    this.numbers = numbers;
     for (const item of items) {
       const key = sourceKey(item.source);
       let group = this.groups.get(key);
@@ -74,15 +80,18 @@ export class Highlights {
   private flush(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
+    const roots = findRoots([...this.dirty].map(group => group.source), this.sessionId);
     for (const group of this.dirty) {
-      for (const range of group.ranges.values()) this.highlight?.delete(range);
+      for (const range of group.ranges.values()) { this.attached?.delete(range); this.kept?.delete(range); }
       group.ranges.clear();
       if (group.root) this.anchors.invalidate(group.root);
-      group.root = findRoot(group.source, this.sessionId);
+      group.root = roots.get(sourceKey(group.source)) ?? null;
       if (!group.root) continue;
       for (const item of group.items) {
         const range = this.anchors.resolve(item, group.root);
-        if (range) { group.ranges.set(item.id, range); this.highlight?.add(range); }
+        if (!range) continue;
+        group.ranges.set(item.id, range);
+        (this.numbers.has(item.id) ? this.attached : this.kept)?.add(range);
       }
     }
     this.dirty.clear();
@@ -91,7 +100,8 @@ export class Highlights {
       if (!group.root) continue;
       for (const item of group.items) {
         const range = group.ranges.get(item.id);
-        if (range) entries.push({ item, range, root: group.root, number: this.numbers.get(item.id) ?? 1 });
+        const number = this.numbers.get(item.id);
+        if (range && number !== undefined) entries.push({ item, range, root: group.root, number });
       }
     }
     this.markers.update(entries);
@@ -105,20 +115,25 @@ export class Highlights {
   }
 
   // Hit testing only on a click inside one source, never on pointermove/scroll.
+  // Where highlights overlap, the draft's annotation wins, then the latest one.
   hit(target: Node, x: number, y: number): Annotation | null {
     const source = sourceOf(target, this.sessionId);
     if (!source) return null;
     const group = this.groups.get(sourceKey(source.source));
     if (!group) return null;
     if (this.dirty.has(group)) this.flush();
+    let kept: Annotation | null = null;
     for (const item of group.items) {
       const range = group.ranges.get(item.id);
       if (!range?.startContainer.isConnected) continue;
       for (const rect of range.getClientRects()) {
-        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return item;
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+        if (this.numbers.has(item.id)) return item;
+        kept = item;
+        break;
       }
     }
-    return null;
+    return kept;
   }
 
   locate(item: Annotation): boolean {
@@ -145,16 +160,18 @@ export class Highlights {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.markers.update([]);
-    this.numbers.clear();
+    this.numbers = new Map();
     this.groups.clear();
     this.dirty.clear();
     this.anchors.clear();
-    this.highlight?.clear();
+    this.attached?.clear();
+    this.kept?.clear();
   }
 
   dispose(): void {
     this.reset();
     this.markers.dispose();
-    if (api.highlights?.get(NAME) === this.highlight) api.highlights.delete(NAME);
+    if (api.highlights?.get(ATTACHED) === this.attached) api.highlights.delete(ATTACHED);
+    if (api.highlights?.get(KEPT) === this.kept) api.highlights.delete(KEPT);
   }
 }

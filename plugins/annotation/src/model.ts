@@ -3,8 +3,6 @@ export type Source = { kind: 'message'; key: string } | { kind: 'file'; url: str
 export interface Annotation {
   id: string;
   sessionId: string;
-  /** Session-local label assigned on first save; 0 only for an unsaved selection. */
-  number: number;
   text: string;
   note: string;
   source: Source;
@@ -19,7 +17,7 @@ export interface Annotation {
 export const MAX_ITEMS = 200;
 export const MAX_TEXT = 16000;
 export const MAX_NOTE = 8000;
-const MAX_NUMBER = 1_000_000;
+export const LIMIT_MESSAGE = `每个会话最多 ${MAX_ITEMS} 条批注（包含已发送的），请先点击原文高亮删除几条。`;
 
 const MAX_ID = 1024;
 const MAX_SOURCE = 8192;
@@ -80,12 +78,8 @@ export function copyAnnotation(value: unknown): Annotation {
   const createdAt = timestamp(item.createdAt, '创建时间');
   const updatedAt = timestamp(item.updatedAt, '更新时间');
   if (updatedAt < createdAt) throw new TypeError('更新时间不能早于创建时间');
-  const number = item.number;
-  if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < 0 || number > MAX_NUMBER) {
-    throw new TypeError(`批注编号必须是 0 到 ${MAX_NUMBER} 之间的整数`);
-  }
   return {
-    id: annotationKey(item.id, '批注 ID'), sessionId, number, text,
+    id: annotationKey(item.id, '批注 ID'), sessionId, text,
     note: boundedString(item.note, '批注内容', MAX_NOTE),
     source: annotationSource(item.source, sessionId),
     start, end,

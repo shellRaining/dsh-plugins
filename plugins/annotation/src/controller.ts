@@ -4,15 +4,15 @@ import { AppearanceStore, type Appearance } from './appearance.ts';
 import { Highlights } from './highlights.ts';
 import { installSelection } from './selection.ts';
 import { AnnotationStore } from './storage.ts';
-import { MAX_ITEMS, MAX_NOTE, type Annotation } from './model.ts';
-import { CHIP_SOURCE, annotationBlock, annotationChip, attachedIds, chipRef, chipSpan, chipText, parseChipRef, resolveQuoteSpans } from './composer.ts';
+import { LIMIT_MESSAGE, MAX_ITEMS, MAX_NOTE, type Annotation } from './model.ts';
+import { CHIP_SOURCE, annotationBlock, annotationChip, attachedChips, chipSpan, chipText, nextNumber, parseChipRef, resolveQuoteSpans, type ChipKey } from './composer.ts';
 
 import { floatingCard, type CardAnchor } from './floating.ts';
 export interface Snapshot {
   sessionId: string | undefined;
   items: readonly Annotation[];
-  /** Annotation ids whose chips the current composer carries, in draft order. */
-  attached: readonly string[];
+  /** Annotations the current composer carries with their draft numbers, in draft order. */
+  attached: readonly ChipKey[];
   pending: Annotation | null;
   error: string;
   loading: boolean;
@@ -21,7 +21,6 @@ export interface Snapshot {
   card: { item: Annotation | null; editing: boolean } | null;
 }
 interface Composer { binding: Binding; scope: SessionScope; input: InputState }
-const SENT_CACHE = 64;
 
 export class Controller {
   private store = new AnnotationStore();
@@ -39,8 +38,6 @@ export class Controller {
   private selection: ReturnType<typeof installSelection>;
   private input: Observable<InputState | undefined> | undefined;
   private disposeInput: (() => void) | undefined;
-  /** Model text of chips already sent; a failed send restores chips whose rows are gone. */
-  private sent = new Map<string, string>();
 
   private floating: ReturnType<typeof floatingCard>;
   private anchor: CardAnchor = { range: null, x: 24, y: 64 };
@@ -101,7 +98,7 @@ export class Controller {
     for (const listener of this.listeners) listener();
   }
   private error(error: unknown): void { this.patch({ error: error instanceof Error ? error.message : String(error) }); }
-  /** Follow the current Session's composer; the status chip reads only this state. */
+  /** Follow the current Session's composer; the status chip and the highlight looks read only this state. */
   private watchInput(binding: Binding): void {
     const source = binding.key ? binding.hooks.input : undefined;
     if (source !== this.input) {
@@ -112,12 +109,19 @@ export class Controller {
     this.readInput();
   }
   private readInput(): void {
-    const attached = attachedIds(this.input?.getSnapshot(), this.state.sessionId);
+    const attached = attachedChips(this.input?.getSnapshot(), this.state.sessionId);
     const previous = this.state.attached;
-    if (attached.length !== previous.length || attached.some((id, index) => id !== previous[index])) this.patch({ attached });
+    if (attached.length === previous.length
+      && attached.every((chip, index) => chip.id === previous[index]!.id && chip.number === previous[index]!.number)) return;
+    this.patch({ attached });
+    this.paint();
   }
   private paint(): void {
-    this.highlights.update(this.state.sessionId ?? '', this.state.pending ? [...this.state.items, this.state.pending] : this.state.items);
+    const { sessionId, items, pending, attached } = this.state;
+    const numbers = new Map(attached.map(chip => [chip.id, chip.number]));
+    // An unsaved selection previews the number its chip will get.
+    if (pending) numbers.set(pending.id, nextNumber(this.input?.getSnapshot()));
+    this.highlights.update(sessionId ?? '', pending ? [...items, pending] : items, numbers);
   }
   private async refresh(id: string): Promise<void> {
     const generation = ++this.generation;
@@ -178,7 +182,7 @@ export class Controller {
       this.anchor = { range, x: 24, y: 64 };
       if (this.state.loading) return false;
       if (this.state.pending) { this.openItem(this.state.pending); return true; }
-      if (this.state.items.length >= MAX_ITEMS) { this.error(new Error(`每个会话最多 ${MAX_ITEMS} 条批注。`)); this.showError(); return false; }
+      if (this.state.items.length >= MAX_ITEMS) { this.error(new Error(LIMIT_MESSAGE)); this.showError(); return false; }
       if (this.pendingBySession.size >= 8 && !this.pendingBySession.has(item.sessionId)) {
         this.error(new Error('已有 8 个会话保留未保存批注，请先保存或取消其中一条。')); this.showError(); return false;
       }
@@ -215,7 +219,8 @@ export class Controller {
     this.drafts.set(key, { item, note: note.slice(0, MAX_NOTE) });
   }
 
-  async save(item: Annotation, note: string): Promise<void> {
+  /** Save the note. A new annotation always joins the draft; `attach` puts a kept one back into it. */
+  async save(item: Annotation, note: string, attach = false): Promise<void> {
     if (item.sessionId !== this.state.sessionId || this.disposed) return;
     const id = item.sessionId;
     try {
@@ -232,8 +237,8 @@ export class Controller {
       this.patch({ items, error: '' });
       if (this.state.card?.item?.id === item.id) this.close();
       this.paint();
-      // A new annotation rides the next message; saving is committed even if the composer refuses.
-      if (pending && !this.attach(saved) && this.state.error) this.showError();
+      // Saving is committed even if the composer refuses the chip.
+      if ((pending || attach) && !this.attach(saved) && this.state.error) this.showError();
       await this.refresh(id);
     } catch (error) { if (id === this.state.sessionId) this.error(error); throw error; }
   }
@@ -249,11 +254,10 @@ export class Controller {
     try {
       await this.store.remove(item.sessionId, item.id, item.updatedAt);
       this.drafts.delete(this.draftKey(item));
-      this.sent.delete(chipRef(item));
       if (this.state.card?.item?.id === item.id) this.close();
       if (item.sessionId === this.state.sessionId) {
         this.patch({ error: '' });
-        if (!this.detach(item)) this.error(new Error(`批注 ${item.number} 已删除，但输入框里的引用未能移除，请手动删除（不删除也不会阻塞发送）。`));
+        if (!this.detach(item)) this.error(new Error('批注已删除，但输入框里的引用未能移除，请手动删除（不删除也不会阻塞发送）。'));
         await this.refresh(item.sessionId);
       }
     } catch (error) { if (item.sessionId === this.state.sessionId) this.error(error); throw error; }
@@ -278,26 +282,17 @@ export class Controller {
     },
   };
 
-  /** Resolve one chip at submit time, then clear the sent annotation; deleted/missing rows degrade safely to ''. */
+  /** Resolve one chip at submit time; the annotation stays for review. Deleted or missing rows degrade safely to ''. */
   private async serialize(ref: string): Promise<string> {
     const key = parseChipRef(ref);
     if (!key) return '';
-    let item: Annotation | undefined;
     try {
-      item = (await this.store.list(key.sessionId)).find(value => value.id === key.id);
+      const item = (await this.store.list(key.sessionId)).find(value => value.id === key.id);
+      return item ? annotationBlock(item, key.number) : '';
     } catch (error) {
       console.error('读取批注失败，已忽略该引用以免阻塞发送', error);
+      return '';
     }
-    if (!item) return this.sent.get(ref) ?? '';
-    const block = annotationBlock(item);
-    if (!this.sent.has(ref) && this.sent.size >= SENT_CACHE) this.sent.delete(this.sent.keys().next().value!);
-    this.sent.set(ref, block);
-    // The cache keeps a restored chip sendable after the row is gone.
-    void this.store.remove(item.sessionId, item.id).then(() => {
-      this.drafts.delete(this.draftKey(item));
-      if (this.state.card?.item?.id === item.id) this.close();
-    }, (error: unknown) => console.error('清理已发送批注失败', error));
-    return block;
   }
 
   private composer(sessionId: string): Composer | undefined {
@@ -314,14 +309,14 @@ export class Controller {
       const composer = this.composer(item.sessionId);
       if (!composer) return false;
       const { binding, scope, input } = composer;
-      if (attachedIds(input, binding.key).includes(item.id)) return true;
+      if (attachedChips(input, binding.key).some(chip => chip.id === item.id)) return true;
       const actions = binding.props.inputActions;
-      if (!actions || item.number < 1) throw new Error('输入框尚未就绪，请稍后重试。');
+      if (!actions) throw new Error('输入框尚未就绪，请稍后重试。');
       if (input.phase !== 'plain' || input.claim !== undefined) throw new Error('输入框正在提交或处于命令模式，批注已保存但未附加。');
       // Insert without replacing a selection; the revision CAS rejects stale spans.
       const { end, draftRev } = actions.captureInsertion();
       const applied = scope.bail(scope, 'slash/input-insert-reference', {
-        reference: annotationChip(item), span: { start: end, end, draftRev },
+        reference: annotationChip(item, nextNumber(input)), span: { start: end, end, draftRev },
       });
       if (applied !== true) throw new Error('输入框正在更新，批注已保存但未附加；请稍后重试。');
       return true;
@@ -383,7 +378,6 @@ export class Controller {
     for (const dispose of this.disposers) dispose();
     this.disposeInput?.();
     this.input = undefined;
-    this.sent.clear();
     this.highlights.dispose();
     this.appearance.dispose();
     this.store.dispose();
