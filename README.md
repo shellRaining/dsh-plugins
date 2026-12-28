@@ -16,7 +16,7 @@
 |  | [Vim 菜单键位](plugins/vim-menu-keys) | 弹出列表里用 `Ctrl-n`/`Ctrl-p`、`Ctrl-j`/`Ctrl-k` 上下移动 | `dsh plugin --profile web add @shellraining/dsh-vim-menu-keys` |
 | <img src="plugins/session-history/icon.svg" width="36" height="36" alt="" /> | [历史会话](plugins/session-history) | 侧栏新页面按工作区浏览全部会话和归档状态，已归档会话不用取消归档也能查看 | `dsh plugin --profile web add @shellraining/dsh-session-history` |
 | <img src="plugins/session-finder/icon.svg" width="36" height="36" alt="" /> | [会话搜索](plugins/session-finder) | ⌘⇧K 凭标题、时间、工作区或对话内容找到任意会话，中文按任意片段匹配，回车打开并定位到命中处 | `dsh plugin --profile web add @shellraining/dsh-session-finder` |
-| <img src="plugins/chat-find/icon.svg" width="36" height="36" alt="" /> | [页内查找](plugins/chat-find) | 桌面版 ⌘F 查找焦点所在的那一栏：主对话、侧栏里的会话、Markdown 和纯文本预览，高亮全部命中并逐条跳转 | `dsh plugin --profile web add @shellraining/dsh-chat-find` |
+| <img src="plugins/chat-find/icon.svg" width="36" height="36" alt="" /> | [页内查找](plugins/chat-find) | ⌘F 查找焦点所在的那一栏：主对话、侧栏里的会话、Markdown 和纯文本预览，高亮全部命中并逐条跳转 | `dsh plugin --profile web add @shellraining/dsh-chat-find` |
 |  | [手机端适配](plugins/mobile) | 手机上侧栏改成推开式抽屉，左右滑动开合并跟手 | `dsh plugin --profile web add @shellraining/dsh-mobile` |
 
 新增插件：[布局预设](plugins/layout-presets/README.md)，支持对话区与右栏比例保持、宽度比例预设和双击等分。安装：`dsh plugin --profile web add @shellraining/dsh-layout-presets`，兼容性限制见子包文档。

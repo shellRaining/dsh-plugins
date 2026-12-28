@@ -89,7 +89,8 @@ export function apply(ctx: ClientContext): void {
       ?? (/darwin|mac|iphone|ipad/iu.test(attribute) ? 'macos' : /win/iu.test(attribute) ? 'windows' : 'linux');
   };
 
-  const resolveContext = (context: ShortcutContext): ShortcutResolution => {
+  /** @param native - the browser's own find stands behind the key and takes what this plugin leaves. */
+  const resolve = (context: ShortcutContext, native: boolean): ShortcutResolution => {
     // Web pages in the browser pane and HTML previews keep their own shortcuts.
     const source = context.source ?? 'window';
     if (source !== 'window' && source !== 'keyboard' && source !== 'menu') return { status: 'pass' };
@@ -97,7 +98,13 @@ export function apply(ctx: ClientContext): void {
     if (target?.closest(OWN_FIND) != null) return { status: 'pass' };
     // While the bar has the focus, the request is about the place it already searches.
     const state = find.getSnapshot();
-    const place = state.open && target?.closest('.cf-bar') != null ? state.place : placeOf(target);
+    const again = state.open && target?.closest('.cf-bar') != null;
+    // Asking a second time asks for the browser's find; two bars at once would highlight different matches.
+    if (again && native) {
+      close();
+      return { status: 'pass' };
+    }
+    const place = again ? state.place : placeOf(target);
     // macOS/Windows Desktop priority bypasses `regions`. Ctrl+F belongs to the shell in a terminal; ⌘F does not.
     if (context.region === 'terminal' && (place.kind === 'main' || platform() !== 'macos')) return { status: 'pass' };
     if (place.kind === 'main' && target?.closest(FOREIGN) != null) return { status: 'pass' };
@@ -107,12 +114,17 @@ export function apply(ctx: ClientContext): void {
     if (place.kind === 'main') return { status: 'blocked', reason: 'no-conversation' };
     const viewer = codeViewer(place);
     if (viewer !== null) return { status: 'handled', run: once(() => { close(); openCodeFind(viewer); }) };
+    // The browser's find still reaches what such a pane has drawn.
+    if (native) {
+      close();
+      return { status: 'pass' };
+    }
     return paneElement(place) === null
       ? { status: 'blocked', reason: 'no-pane' }
       : { status: 'handled', run: once(() => { refuse(place); }) };
   };
 
-  // Desktop only: Web keeps the browser's own find, which already searches the page.
+  // Desktop only: DSH admits no `Primary+<letter>` binding on the Web, so ⌘F is taken over below there.
   const binding = { code: 'KeyF', modifiers: ['primary'] } as const;
   ctx.effect(() => ctx.shortcuts.register({
     id: COMMAND_ID,
@@ -121,13 +133,16 @@ export function apply(ctx: ClientContext): void {
     defaults: { 'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding },
     regions: ['page', 'editable'],
     modals: [],
-    resolve: resolveContext,
+    resolve: context => resolve(context, false),
   }), 'chat-find: shortcut');
 
   // The file preview's own find reserves `Primary+F` through `registerFixed`: always since DSH 0.4
   // (`codeViewer.find`), only with `newFilePreview` on in 0.3 (`documentPreview.source.find`). The registry
   // then marks the default binding of `chat-find.open` as a conflict and never runs it, so on 0.4 Desktop
   // this DOM path is the one that opens the bar.
+  //
+  // On the Web the same path takes ⌘F over from the browser, until the user gives the command another
+  // binding or clears it in the keyboard settings.
   ctx.effect(() => ctx.shortcuts.observeFixedInput?.((input) => {
     if (input.type !== 'keydown') return;
     const { gesture, context } = input;
@@ -139,16 +154,22 @@ export function apply(ctx: ClientContext): void {
 
     const primaryModifier = macos ? 'meta' : 'control';
     const row = ctx.shortcuts.catalog?.getSnapshot().find(entry => entry.id === COMMAND_ID);
-    if (row !== undefined) {
-      // Unbound (Web default or explicit user unbind), or rebound to another shortcut.
+    const loading = ctx.shortcuts.config?.getSnapshot().status === 'loading';
+    const native = runtime === 'web';
+    if (native) {
+      if (row === undefined || row.modified || loading) return;
+      // Holding the keys down is one request; its repeats arrive in the bar it just opened.
+      if (gesture.repeat && find.getSnapshot().open) {
+        input.consume();
+        return;
+      }
+    } else if (row !== undefined) {
+      // Unbound by the user, or rebound to another shortcut.
       if (!isPrimaryF(row.binding, primaryModifier)) return;
-      const loading = ctx.shortcuts.config?.getSnapshot().status === 'loading';
       if (!loading && row.issue === null && row.conflicts.length === 0) return;
-    } else if (runtime !== 'desktop') {
-      return;
     }
 
-    const resolution = resolveContext(context);
+    const resolution = resolve(context, native);
     if (resolution.status !== 'handled') return;
     input.consume();
     if (!gesture.repeat) resolution.run();
