@@ -163,7 +163,11 @@ export function locateInChat(
 ): void {
   const { turn, seq, locateText: term, locateAnchor: anchor } = snippet;
   if (turn === null && term === '') return;
-  const needles = [...new Set([anchor, term].filter(needle => needle !== ''))];
+  // The index turns line breaks into spaces, so the long anchor may span two paragraphs; the one up to its first
+  // space after the term does not.
+  const gap = anchor.slice(term.length).search(/\s/);
+  const short = gap < 0 ? anchor : anchor.slice(0, term.length + gap);
+  const needles = [...new Set([anchor, short, term].filter(needle => needle !== ''))];
 
   void (async () => {
     const started = Date.now();

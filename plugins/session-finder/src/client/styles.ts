@@ -89,12 +89,13 @@ export const paletteCss = `
 .sf-p-section { margin: 24px 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--dsw-alias-label-caption); }
 .sf-item { margin-left: -12px; padding: 8px 0 8px 10px; border-left: 2px solid transparent; }
 .sf-item[data-focus] { border-left-color: var(--dsw-alias-brand-primary); }
-.sf-item-head { font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-caption); }
+.sf-item-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-caption); }
 .sf-item-text { margin-top: 4px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-secondary); white-space: pre-wrap; word-break: break-word; }
-.sf-item[data-focus] .sf-item-text, .sf-item[data-only] .sf-item-text { color: var(--dsw-alias-label-primary); }
-.sf-item:not([data-focus], [data-only]) .sf-item-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.sf-item[data-only] { margin-left: 0; padding-left: 0; border-left: 0; }
-.sf-item[data-only] .sf-item-text { margin-top: 0; }
+.sf-item[data-focus] .sf-item-text { color: var(--dsw-alias-label-primary); }
+.sf-item:not([data-focus]) .sf-item-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.sf-turn { padding: 8px 0; word-break: break-word; }
+.sf-turn-prompt { font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); }
+.sf-turn-response { margin-top: 2px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-caption); }
 ${highlightCss}
 `;
 
@@ -106,5 +107,4 @@ export const settingsCss = `
 .sf-settings-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sf-settings-label { font-size: 13px; color: var(--dsw-alias-label-primary); }
 .sf-settings-divider { height: 1px; background: var(--dsw-alias-border-l1); margin: 10px 0; }
-.sf-settings-status { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-caption); }
 `;

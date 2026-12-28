@@ -26,19 +26,15 @@ function initialsOf(title: string): string[] {
 }
 
 export class TitleMatcher {
-  private version = -1;
   private rows: TitleRow[] = [];
   private fuzzy: TextSearchIndex<TitleRow> = new TextSearchIndex<TitleRow>([], () => ({}));
   private readonly initialsCache = new Map<string, string[]>();
 
   /**
-   * Rebuild when the title set changed.
-   * @param version - the corpus title version.
+   * Replace the titles; initials of unchanged ones are reused.
    * @param titles - Session id and title pairs of listed Sessions.
    */
-  update(version: number, titles: Iterable<readonly [string, string]>): void {
-    if (version === this.version) return;
-    this.version = version;
+  update(titles: Iterable<readonly [string, string]>): void {
     const rows: TitleRow[] = [];
     for (const [id, title] of titles) {
       if (title === '') continue;

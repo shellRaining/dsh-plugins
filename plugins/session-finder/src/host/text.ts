@@ -24,8 +24,3 @@ export function fold(text: string): string {
   for (const char of narrowed) out += foldChar(char);
   return out;
 }
-
-/** Collapse whitespace runs to single spaces and trim; used for display excerpts. */
-export function squash(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}

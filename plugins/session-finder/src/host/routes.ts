@@ -1,14 +1,15 @@
-// HTTP face of the Host half: three read-only GET resources under one prefix.
+// HTTP face of the Host half: two read-only GET resources under one prefix.
 // The web server admits authenticated peers (the default `required` policy),
 // and these routes additionally require an `owner` principal so restricted
 // guests (such as single-Session share viewers) cannot search private logs.
 import { ROUTES, type Envelope, type FailureCode } from '../shared/protocol.ts';
 import type { PeerScope, WebServer } from './types.ts';
 
+type Handler = (params: URLSearchParams, signal: AbortSignal) => Promise<unknown>;
+
 export interface RouteHandlers {
-  search(params: URLSearchParams): unknown;
-  preview(params: URLSearchParams): unknown;
-  status(): unknown;
+  readonly search: Handler;
+  readonly preview: Handler;
 }
 
 export class RouteError extends Error {
@@ -24,18 +25,19 @@ function json(body: Envelope<unknown>, status = 200): Response {
   });
 }
 
-function resource(handle: (params: URLSearchParams) => unknown, warn: (message: string) => void) {
+function resource(handle: Handler, warn: (message: string) => void) {
   return async (request: Request, peer?: PeerScope): Promise<Response> => {
     if (peer?.principal !== undefined && peer.principal.kind !== 'owner') {
       return json({ ok: false, code: 'forbidden', message: 'owner access required' }, 403);
     }
     try {
       const params = new URL(request.url, 'http://placeholder').searchParams;
-      return json({ ok: true, value: await handle(params) });
+      return json({ ok: true, value: await handle(params, request.signal) });
     } catch (error) {
       if (error instanceof RouteError) return json({ ok: false, code: error.code, message: error.message });
       const message = error instanceof Error ? error.message : String(error);
-      warn(`[session-finder] request failed: ${message}`);
+      // The palette dropped this request for a newer one; nobody reads the answer.
+      if (!request.signal.aborted) warn(`[session-finder] request failed: ${message}`);
       return json({ ok: false, code: 'internal', message });
     }
   };
@@ -47,9 +49,8 @@ function resource(handle: (params: URLSearchParams) => unknown, warn: (message: 
  */
 export function registerRoutes(server: WebServer, handlers: RouteHandlers, warn: (message: string) => void): () => void {
   const disposers = [
-    server.register({ kind: 'exact', path: ROUTES.search, resource: resource(params => handlers.search(params), warn) }),
-    server.register({ kind: 'exact', path: ROUTES.preview, resource: resource(params => handlers.preview(params), warn) }),
-    server.register({ kind: 'exact', path: ROUTES.status, resource: resource(() => handlers.status(), warn) }),
+    server.register({ kind: 'exact', path: ROUTES.search, resource: resource(handlers.search, warn) }),
+    server.register({ kind: 'exact', path: ROUTES.preview, resource: resource(handlers.preview, warn) }),
   ];
   return () => { for (const dispose of disposers) dispose(); };
 }

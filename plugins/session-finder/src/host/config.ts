@@ -1,21 +1,16 @@
-// Host Config: the only place that decides what the user can tune. Volatile
-// fields change in place (the settings page writes them without restarting the
-// plugin); the Host reads them per search, the browser half reads its own.
+// Host Config: the only place that decides what the user can tune. Every field
+// is volatile: the settings page changes it in place, and the Host reads it
+// per search.
 import z from '@deepseek-ai/schemastery';
-import type { FragmentSource } from '../shared/protocol.ts';
+import type { SearchField } from './types.ts';
 
 export const Config = z.object({
-  cacheDir: z.string().required(false)
-    .description('Directory for the derived per-Session index cache; omitted keeps the index in memory only.'),
   includeAssistant: z.boolean().default(true).volatile(),
-  includeThinking: z.boolean().default(false).volatile(),
-  includeTools: z.boolean().default(false).volatile(),
-  includeTasks: z.boolean().default(false).volatile(),
+  includeThinking: z.boolean().default(true).volatile(),
+  includeTools: z.boolean().default(true).volatile(),
   includeSubagents: z.boolean().default(false).volatile(),
   includeArchived: z.boolean().default(true).volatile(),
   maxResults: z.natural().min(5).max(100).default(30).volatile(),
-  rescanSeconds: z.natural().min(10).max(3600).default(60)
-    .description('How often the Host looks for Sessions changed by other DSH processes.'),
 });
 
 interface Volatile<T> {
@@ -24,33 +19,33 @@ interface Volatile<T> {
 
 /** The validated row config as the Loader hands it to `apply`. */
 export interface HostConfig {
-  readonly cacheDir?: string | undefined;
   readonly includeAssistant: Volatile<boolean>;
   readonly includeThinking: Volatile<boolean>;
   readonly includeTools: Volatile<boolean>;
-  readonly includeTasks: Volatile<boolean>;
   readonly includeSubagents: Volatile<boolean>;
   readonly includeArchived: Volatile<boolean>;
   readonly maxResults: Volatile<number>;
-  readonly rescanSeconds: number;
 }
 
-/**
- * The fragment sources currently enabled. The user's own messages are always
- * searched; every other source follows its switch.
- * @param config - the live row config.
- * @returns enabled sources in a stable order.
- */
-export function enabledSources(config: HostConfig): FragmentSource[] {
-  const sources: FragmentSource[] = ['first', 'user'];
-  if (config.includeAssistant.get() !== false) sources.push('assistant');
-  if (config.includeThinking.get() === true) sources.push('thinking');
-  if (config.includeTools.get() === true) sources.push('tool');
-  if (config.includeTasks.get() === true) sources.push('task');
-  if (config.includeSubagents.get() === true) sources.push('subagent');
-  return sources;
+/** What one search looks at, read from the live config when it starts. */
+export interface SearchSettings {
+  /** Message fields to search; titles are always searched. */
+  readonly fields: readonly SearchField[];
+  readonly subagents: boolean;
+  readonly archived: boolean;
+  readonly maxResults: number;
 }
 
-export function maxResults(config: HostConfig): number {
-  return config.maxResults.get() ?? 30;
+export function readSettings(config: HostConfig): SearchSettings {
+  const fields: SearchField[] = ['prompt'];
+  if (config.includeAssistant.get() !== false) fields.push('response');
+  if (config.includeThinking.get() !== false) fields.push('thinking');
+  // Tool output is only indexed when DSH's own index is configured to; otherwise the field is ignored.
+  if (config.includeTools.get() !== false) fields.push('tool-call', 'tool-result');
+  return {
+    fields,
+    subagents: config.includeSubagents.get() === true,
+    archived: config.includeArchived.get() !== false,
+    maxResults: config.maxResults.get() ?? 30,
+  };
 }

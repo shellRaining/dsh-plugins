@@ -4,7 +4,7 @@
 // in locate.ts.
 import { PACKAGE_NAME, ROW_ID, type SessionHit, type Snippet } from '../shared/protocol.ts';
 import { api } from './api.ts';
-import type { ClientContext, SyncedConfig } from './host.ts';
+import type { ClientContext } from './host.ts';
 import { dictionaries, NS } from './locale.ts';
 import { locateInChat } from './locate.ts';
 import { Palette } from './palette.tsx';
@@ -16,7 +16,7 @@ export const inject = ['slots', 'locale', 'workspaces', 'uiWorkspace', 'sessions
 
 const COMMAND_ID = 'session-finder.open';
 
-export function apply(ctx: ClientContext, config: SyncedConfig = {}): void {
+export function apply(ctx: ClientContext): void {
   for (const [language, dict] of Object.entries(dictionaries)) {
     ctx.effect(() => ctx.locale.register(NS, language, dict), `session-finder: ${language} copy`);
   }
@@ -33,14 +33,14 @@ export function apply(ctx: ClientContext, config: SyncedConfig = {}): void {
   };
   const toggle = (): void => { if (finder.getSnapshot().open) close(); else show(); };
 
-  const open = (hit: SessionHit, snippet: Snippet | undefined, archived: boolean): void => {
+  const open = (hit: SessionHit, snippet: Snippet | null, archived: boolean): void => {
     close();
     const go = (): void => {
       locating?.abort();
       ctx.uiWorkspace.openSession(hit.sessionId);
       // A subagent snippet lives in another Session's transcript; only the root opens.
-      // Empty locateText means an opening-prompt placeholder (recents or title-only match), not a transcript hit.
-      if (snippet !== undefined && snippet.sessionId === hit.sessionId && snippet.locateText !== '') {
+      // Without a snippet only the title or workspace matched, and there is no place to go to.
+      if (snippet !== null && snippet.sessionId === hit.sessionId && snippet.locateText !== '') {
         locating = new AbortController();
         locateInChat(hit.sessionId, snippet, locating.signal, ctx.sessions);
       }
@@ -73,8 +73,6 @@ export function apply(ctx: ClientContext, config: SyncedConfig = {}): void {
       close,
       open,
       openSettings,
-      includeArchived: () => config.includeArchived?.get() !== false,
-      maxResults: () => config.maxResults?.get() ?? 30,
       language: () => document.documentElement.lang || navigator.language,
     }),
   }, Palette)), 'session-finder: palette');
@@ -100,7 +98,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig = {}): void {
     name: 'plugins.bundle.config',
     key: PACKAGE_NAME,
     locale: NS,
-    inject: () => ({ ...face, loadStatus: api.status }),
+    inject: () => face,
   }, SettingsPage)), 'session-finder: settings page');
 
   ctx.effect(() => () => { locating?.abort(); }, 'session-finder: locate');

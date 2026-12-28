@@ -2,7 +2,7 @@
 // absolute pathnames on the Host, while browser fetch targets stay
 // document-relative (no leading slash) so reverse-proxy subpaths resolve
 // against document.baseURI.
-import { ROUTES, type Envelope, type IndexStatus, type PreviewResult, type SearchResult } from '../shared/protocol.ts';
+import { ROUTES, type Envelope, type PreviewResult, type SearchResult } from '../shared/protocol.ts';
 
 export class FinderError extends Error {
   constructor(readonly code: string, message: string) {
@@ -38,12 +38,12 @@ async function get<T>(path: string, params: Readonly<Record<string, string>>, si
 }
 
 export const api = {
-  /** @param limit - page size; omitted uses the Host's configured maximum. */
-  search: (q: string, signal: AbortSignal, limit?: number) =>
-    get<SearchResult>(ROUTES.search.slice(1), limit === undefined ? { q } : { q, limit: String(limit) }, signal),
-  preview: (sessionId: string, rootId: string, seq: number, q: string, signal: AbortSignal) =>
-    get<PreviewResult>(ROUTES.preview.slice(1), { session: sessionId, root: rootId, seq: String(seq), q }, signal),
-  status: (signal?: AbortSignal) => get<IndexStatus>(ROUTES.status.slice(1), {}, signal),
+  /** @param again - an automatic repeat while the index catches up. */
+  search: (q: string, again: boolean, signal: AbortSignal) =>
+    get<SearchResult>(ROUTES.search, again ? { q, again: '1' } : { q }, signal),
+  /** @param subagent - `sessionId` is listed under another Session. */
+  preview: (sessionId: string, subagent: boolean, q: string, signal: AbortSignal) =>
+    get<PreviewResult>(ROUTES.preview, subagent ? { session: sessionId, q, subagent: '1' } : { session: sessionId, q }, signal),
 };
 
 export type FinderApi = typeof api;

@@ -1,111 +1,66 @@
-// dsh-session-finder Host half: the composition root. It wires the parts and
-// owns their lifetimes; each part does one job:
-//   extract.ts  events → fragments        corpus.ts   in-memory documents
-//   indexer.ts  logs → corpus (+cache)    cache.ts    derived files on disk
-//   query.ts    text → parsed query       titles.ts   fuzzy/pinyin titles
-//   search.ts   corpus × query → hits     routes.ts   HTTP resources
-import { basename } from 'node:path';
-import type { IndexStatus, PreviewResult, SearchResult } from '../shared/protocol.ts';
-import { SessionCache } from './cache.ts';
-import { Config, enabledSources, maxResults, type HostConfig } from './config.ts';
-import { Corpus, type SessionDoc } from './corpus.ts';
-import { Indexer } from './indexer.ts';
+// dsh-session-finder Host half: the composition root. DSH's own full-text index
+// (`ctx.sessionSearch`) finds the text; each part here does one job around it:
+//   query.ts    text → parsed query       catalog.ts   titles, workspaces, turns
+//   titles.ts   fuzzy/pinyin titles       fulltext.ts  one request's index reads
+//   search.ts   query × index → hits      snippet.ts   index match → snippet
+//   routes.ts   HTTP resources
+import type { PreviewResult, SearchResult } from '../shared/protocol.ts';
+import { CatalogReader, type Catalog } from './catalog.ts';
+import { Config, readSettings, type HostConfig } from './config.ts';
+import { FullText } from './fulltext.ts';
 import { parseQuery } from './query.ts';
 import { registerRoutes, RouteError } from './routes.ts';
-import { preview, search, type WorkspaceInfo } from './search.ts';
-import { fold } from './text.ts';
+import { preview, search } from './search.ts';
 import { TitleMatcher } from './titles.ts';
 import type { HostContext } from './types.ts';
 
 export { Config };
 export const name = 'session-finder';
-export const inject = ['sessionPersistence', 'webServer'];
+export const inject = ['sessionSearch', 'sessionQuery', 'sessionProjections', 'sessions', 'webServer'];
 
 const QUERY_MAX = 500;
-/** Upper bound for a caller-chosen page size (the palette over-fetches when it hides archived Sessions). */
-const LIMIT_MAX = 500;
 
-function limitParam(params: URLSearchParams, fallback: number): number {
-  const value = Number(params.get('limit'));
-  return Number.isInteger(value) && value >= 1 ? Math.min(value, LIMIT_MAX) : fallback;
+function queryOf(params: URLSearchParams) {
+  return parseQuery((params.get('q') ?? '').slice(0, QUERY_MAX), Date.now());
 }
 
 export function apply(ctx: HostContext, config: HostConfig): void {
-  const warn = (message: string): void => { ctx.logger?.warn?.(message); };
-  const corpus = new Corpus();
+  const reader = new CatalogReader(ctx);
   const titles = new TitleMatcher();
-  const indexer = new Indexer({
-    corpus,
-    persistence: ctx.sessionPersistence,
-    cache: config.cacheDir === undefined || config.cacheDir === '' ? undefined : new SessionCache(config.cacheDir),
-    sources: () => enabledSources(config),
-    logger: ctx.logger,
-  });
+  let titled: Catalog | undefined;
+  const outline = (sessionId: string) => reader.outline(sessionId);
 
-  /** Session id → workspace label and directories, rebuilt per request from the registry (a cheap in-memory projection). */
-  const workspaceResolver = (): ((doc: SessionDoc) => WorkspaceInfo) => {
-    const byId = new Map<string, { readonly title: string; readonly directory: string }>();
-    const registry = ctx.get('workspaceRegistry');
-    for (const workspace of registry?.list() ?? []) {
-      const directory = workspace.defaultEnvironmentId === undefined
-        ? '' : registry?.environments?.mainDirectory(workspace.defaultEnvironmentId) ?? '';
-      for (const id of workspace.sessionIds) byId.set(id, { title: workspace.title, directory });
-    }
-    return doc => {
-      const workspace = byId.get(doc.id);
-      const label = workspace?.title ?? (basename(doc.cwd) || doc.cwd);
-      return { label, folded: fold(`${label}\n${doc.cwd}\n${workspace?.directory ?? ''}`) };
-    };
-  };
-
-  const prepare = (): void => {
-    indexer.refreshSources();
-    titles.update(corpus.titleVersion, [...corpus.docs.values()]
-      .filter(doc => !doc.subagent)
-      .map(doc => [doc.id, doc.state.title] as const));
+  const fullText = (signal: AbortSignal, again: boolean): FullText => {
+    if (!ctx.sessionSearch.capabilities().enabled) throw new RouteError('internal', 'DSH session search is not available');
+    return new FullText(ctx.sessionSearch, signal, again);
   };
 
   const handlers = {
-    search(params: URLSearchParams): SearchResult {
-      const started = performance.now();
-      const text = (params.get('q') ?? '').slice(0, QUERY_MAX);
-      prepare();
-      const query = parseQuery(text, Date.now());
-      const { hits, total } = search(query, {
-        corpus,
-        titles,
-        workspaceOf: workspaceResolver(),
-        sources: new Set(enabledSources(config)),
-        limit: limitParam(params, maxResults(config)),
-        now: Date.now(),
+    async search(params: URLSearchParams, signal: AbortSignal): Promise<SearchResult> {
+      const query = queryOf(params);
+      const index = fullText(signal, params.has('again'));
+      const catalog = await reader.read();
+      if (catalog !== titled) {
+        titled = catalog;
+        titles.update([...catalog.entries.values()].map(entry => [entry.id, entry.title] as const));
+      }
+      const { hits, total, more } = await search(query, {
+        catalog, titles, fullText: index, outline,
+        settings: readSettings(config),
+        archivedIds: new Set(ctx.get('workspaceRegistry')?.archivedSessionIds ?? []),
       });
-      return { query: query.summary, hits, total, elapsedMs: Math.round(performance.now() - started), index: indexer.status() };
+      return { query: query.summary, hits, total, more, coverage: index.coverage() };
     },
-    preview(params: URLSearchParams): PreviewResult {
+    async preview(params: URLSearchParams, signal: AbortSignal): Promise<PreviewResult> {
       const sessionId = params.get('session') ?? '';
-      const rootId = params.get('root') ?? sessionId;
-      const seq = Number(params.get('seq'));
-      if (sessionId === '' || !Number.isInteger(seq)) throw new RouteError('bad-request', 'session and seq are required');
-      const doc = corpus.docs.get(sessionId);
-      if (doc === undefined) throw new RouteError('not-found', `session ${sessionId} is not indexed`);
-      const title = corpus.docs.get(rootId)?.state.title ?? doc.state.title;
-      const query = parseQuery((params.get('q') ?? '').slice(0, QUERY_MAX), Date.now());
-      return preview(doc, title, seq, query, new Set(enabledSources(config)));
-    },
-    status(): IndexStatus {
-      indexer.refreshSources();
-      return indexer.status();
+      if (sessionId === '') throw new RouteError('bad-request', 'session is required');
+      // The search before this preview listed the Sessions; a direct call still needs the listing for the outline.
+      await reader.read();
+      return preview(queryOf(params), sessionId, params.has('subagent'), {
+        fullText: fullText(signal, true), outline, settings: readSettings(config),
+      });
     },
   };
 
-  ctx.effect(() => registerRoutes(ctx.webServer, handlers, warn), 'session-finder: routes');
-  ctx.effect(() => ctx.on('session/event', (session, event) => { indexer.live(session, event); }), 'session-finder: live events');
-  ctx.effect(() => {
-    void indexer.sync();
-    const timer = setInterval(() => { void indexer.sync(); }, config.rescanSeconds * 1000);
-    return () => {
-      clearInterval(timer);
-      void indexer.dispose();
-    };
-  }, 'session-finder: indexer');
+  ctx.effect(() => registerRoutes(ctx.webServer, handlers, (message) => { ctx.logger?.warn?.(message); }), 'session-finder: routes');
 }

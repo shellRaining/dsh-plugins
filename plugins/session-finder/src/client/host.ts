@@ -1,5 +1,5 @@
 // The slice of the DSH browser runtime this plugin uses, checked against the
-// 0.3.0-rc.5 and 0.4.0-rc.1 sources. Structural only: no Harness client package is
+// 0.4.0-rc.1 sources. Structural only: no Harness client package is
 // imported at runtime except ui-primitives, which the module table provides.
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { ComponentType } from 'react';
@@ -77,16 +77,6 @@ export interface ShortcutsService {
 
 export interface PluginNavigation {
   openBundle(packageName: string): void;
-}
-
-/** A Host Config field the browser half receives in place (declared `.volatile()` on the Host). */
-export interface Volatile<T> {
-  get(): T | undefined;
-}
-
-export interface SyncedConfig {
-  readonly includeArchived?: Volatile<boolean>;
-  readonly maxResults?: Volatile<number>;
 }
 
 /** The settings form of one Host entry, shared by every editor of it (`ctx.configForms.get`). */

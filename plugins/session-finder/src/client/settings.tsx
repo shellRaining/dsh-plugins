@@ -5,17 +5,15 @@ import {
   SettingsForm, SettingsFormModel, SettingsValueField, Switch, settingsNumberField,
   type SettingsFieldSpec, type SettingsFieldState, type SettingsFormActions, type SettingsFormScope, type SettingsFormShell,
 } from '@deepseek-ai/dsh-client-ui-primitives';
-import { useEffect, useState, type ReactNode } from 'react';
-import type { IndexStatus } from '../shared/protocol.ts';
+import type { ReactNode } from 'react';
 import type { Observable, SelectorHook, Translate } from './host.ts';
 import { settingsCss } from './styles.ts';
 
 /** Boolean switches the page edits, with the Host Config defaults. */
 const SWITCHES = [
   ['includeAssistant', true],
-  ['includeThinking', false],
-  ['includeTools', false],
-  ['includeTasks', false],
+  ['includeThinking', true],
+  ['includeTools', true],
   ['includeSubagents', false],
   ['includeArchived', true],
 ] as const;
@@ -51,7 +49,6 @@ export function settingsController(scope: SettingsFormScope<Record<string, unkno
       includeAssistant: form.field('includeAssistant'),
       includeThinking: form.field('includeThinking'),
       includeTools: form.field('includeTools'),
-      includeTasks: form.field('includeTasks'),
       includeSubagents: form.field('includeSubagents'),
       includeArchived: form.field('includeArchived'),
       maxResults: form.field('maxResults'),
@@ -64,25 +61,6 @@ export interface SettingsPageProps extends SettingsFormActions {
   readonly t: Translate;
   readonly view?: 'page' | 'summary';
   readonly useFinderSettings: SelectorHook<SettingsState>;
-  readonly loadStatus: (signal: AbortSignal) => Promise<IndexStatus>;
-}
-
-/** How many Sessions the index holds, read once when the page opens. */
-function IndexLine(props: { readonly t: Translate; readonly load: (signal: AbortSignal) => Promise<IndexStatus> }): ReactNode {
-  const { t, load } = props;
-  const [status, setStatus] = useState<IndexStatus | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal).then(setStatus, () => { /* the palette reports Host failures */ });
-    return () => { controller.abort(); };
-  }, [load]);
-  if (status === null) return null;
-  const text = status.state === 'ready' && status.error === null
-    ? t('status.ready', { count: status.totalSessions })
-    : status.state === 'error' || status.error !== null
-      ? t('status.error', { message: status.error ?? '' })
-      : t('status.indexing', { done: status.indexedSessions, total: status.totalSessions });
-  return <p className="sf-settings-status">{text}</p>;
 }
 
 function SwitchRow(props: { readonly t: Translate; readonly field: SwitchField; readonly state: SettingsFieldState;
@@ -123,11 +101,9 @@ export function SettingsPage(props: SettingsPageProps): ReactNode {
       <div className="sf-settings-section">
         <div className="sf-settings-heading">{t('set.sources')}</div>
         <p className="sf-settings-note">{t('set.sources.hint')}</p>
-        <IndexLine t={t} load={props.loadStatus} />
         {row('includeAssistant')}
         {row('includeThinking')}
         {row('includeTools')}
-        {row('includeTasks')}
         {row('includeSubagents')}
       </div>
       <div className="sf-settings-divider" />
