@@ -10,7 +10,9 @@ const MAX_NODES = 50_000;
 
 export interface SourceRoot { root: HTMLElement; source: Source }
 interface Segment { node: Text; start: number; end: number }
-interface TextIndex { text: string; segments: Segment[] }
+interface TextIndex { text: string; segments: Segment[]; compact?: CompactText }
+/** Text without whitespace, with the original offset of every kept character. */
+interface CompactText { text: string; offsets: number[] }
 
 export function sourceKey(source: Source): string {
   return source.kind === 'message' ? `message:${source.key}` : `file:${source.url}`;
@@ -168,6 +170,18 @@ export function capture(range: Range, sessionId: string): Annotation | null {
   };
 }
 
+function compactText(text: string): CompactText {
+  const kept: string[] = [];
+  const offsets: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]!;
+    if (/\s/.test(char)) continue;
+    kept.push(char);
+    offsets.push(i);
+  }
+  return { text: kept.join(''), offsets };
+}
+
 // No global fuzzy search: an unmounted or ambiguous source stays unresolved.
 export class Anchors {
   private indices = new WeakMap<HTMLElement, TextIndex | null>();
@@ -177,24 +191,19 @@ export class Anchors {
     let index = this.indices.get(root);
     if (index === undefined) { index = indexText(root); this.indices.set(root, index); }
     if (!index) return null;
-    let start = item.start;
-    if (index.text.slice(start, item.end) !== item.text) {
-      let found = -1;
-      let from = 0;
-      while (from <= index.text.length) {
-        const pos = index.text.indexOf(item.text, from);
-        if (pos < 0) break;
-        const before = index.text.slice(Math.max(0, pos - item.before.length), pos);
-        const after = index.text.slice(pos + item.text.length, pos + item.text.length + item.after.length);
-        if ((!item.before || before === item.before) && (!item.after || after === item.after)) {
-          if (found >= 0) return null;
-          found = pos;
-        }
-        from = pos + 1;
-      }
-      if (found < 0) return null;
-      start = found;
+    if (index.text.slice(item.start, item.end) === item.text) return rangeAt(index, item.start, item.end);
+    // Renderers differ in the whitespace between blocks: a reply annotated while dsh-streamdown shows it
+    // is rendered by the host after a reload, with a newline between paragraphs. Compare without whitespace.
+    const { text, offsets } = index.compact ??= compactText(index.text);
+    const [quote, before, after] = [item.text, item.before, item.after].map(part => compactText(part).text) as [string, string, string];
+    if (!quote) return null;
+    let found = -1;
+    for (let pos = text.indexOf(quote); pos >= 0; pos = text.indexOf(quote, pos + 1)) {
+      if (!text.endsWith(before, pos) || !text.startsWith(after, pos + quote.length)) continue;
+      if (found >= 0) return null;
+      found = pos;
     }
-    return rangeAt(index, start, start + item.text.length);
+    if (found < 0) return null;
+    return rangeAt(index, offsets[found]!, offsets[found + quote.length - 1]! + 1);
   }
 }
