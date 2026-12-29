@@ -31,7 +31,7 @@ dsh plugin --profile web add @shellraining/dsh-streamdown
 - 脚注和引用式链接的定义与引用不在同一个块时，插件渲染的回复里会显示原文（如 `[^1]`），重新挂载后由官方渲染解析。
 - 生成过程中本地文件链接也会渲染成按钮；官方在生成中不解析文件链接，定稿后才显示。
 - 思考没有经过官方 `conversation.chat.reasoning.body` 子插槽，因此不兼容注册在该位置的思考翻译等扩展；平滑正文和直接调用官方 content Factory 都不能恢复该扩展链。
-- 选中回复点「引用」时，DSH 0.4 会把选区还原成 Markdown。插件渲染的回复里，本地文件链接只还原成文件路径，不带链接文字；图片和 Mermaid 这类由其他插件绘制的围栏还原不出来，代码围栏会丢掉语言之后的附加信息。重新挂载后由官方渲染，不受影响。
+- 选中回复点「引用」时，DSH 0.4 会把选区还原成 Markdown。插件渲染的回复里，本地文件链接只还原成文件路径，不带链接文字；带悬浮预览的图片文件链接相反，只剩链接文字，不带路径；图片和 Mermaid 这类由其他插件绘制的围栏还原不出来，代码围栏会丢掉语言之后的附加信息。重新挂载后由官方渲染，不受影响。
 - 与其他接管 `assistant-step` 的插件（如 dsh-plugin-smooth-stream）不能同时启用。
 
 ## 实现说明
@@ -39,13 +39,13 @@ dsh plugin --profile web add @shellraining/dsh-streamdown
 插件以优先级 -1 注册 `conversation.chat.node` 的 `assistant-step` 条目，覆盖 ui-chat 的默认渲染器。基础 slot API 缺失时不注册覆盖。普通 slot 组件渲染异常由宿主处理退让，但模块加载失败、Factory 内部错误、样式或行为差异不保证触发官方回退。
 
 - `src/streamdown/`：Streamdown 1.4.4 的 fork，改动见 [其 README](src/streamdown/README.md)。
-- `src/markdown/`：DSH 适配层。语法扩展、组件、链接规则和样式移植自 ui-primitives 的 `MarkdownText`，公式语法（`syntax/math.ts`）移植自 0.3.0-rc.1 的 `math.ts`，公式使用与宿主 KaTeX 样式同版本的 KaTeX 0.18.7。宿主按整段原文解析，插件按块解析，所以切块时把跨空行或含列表、标题行的行间公式留在同一块里。宿主虽然打包了 micromark 和 KaTeX，但没有通过 ModuleLoader 导出，所以插件自带一份。代码块淡入（`codeFade.ts`）通过 `CodeBlock` 的 `contentRef` 观察宿主渲染的 `span.line`、token span 及纯文本 `code` 回退节点，按字符出生时间驱动水平流动遮罩与透明度 Web Animations，不改宿主节点的属性；结构对不上时不加动画。
+- `src/markdown/`：DSH 适配层。语法扩展、组件、链接规则和样式移植自 ui-primitives 的 `MarkdownText`，公式语法（`syntax/math.ts`）移植自 0.3.0-rc.1 的 `math.ts`，公式使用与宿主 KaTeX 样式同版本的 KaTeX 0.18.7。宿主按整段原文解析，插件按块解析，所以切块时把跨空行或含列表、标题行的行间公式留在同一块里。宿主虽然打包了 micromark 和 KaTeX，但没有通过 ModuleLoader 导出，所以插件自带一份。代码块淡入（`codeFade.ts`）在插件自己的围栏容器上观察宿主渲染的 `span.line`、token span 及纯文本 `code` 回退节点，按字符出生时间驱动水平流动遮罩与透明度 Web Animations，不改宿主节点的属性；结构对不上时不加动画。
 - `src/chat/`：ui-chat 的 `AssistantNodeView`、`AssistantMarkdown` 和 `ReasoningRow` 的移植，负责正文与思考的状态接入。已结束思考和图片分别调用根作用域的 `conversation.chat.reasoning.content`、`conversation.images.content` Factory。DSH 0.2.3-alpha.4 起，摘要预览等展示设置由 `conversation.chat.node` 槽位提供的 `usePresentation` 读取；更早的版本通过注册表读取默认 `assistant-step` 条目的私有注入，缺失或读取失败时不显示完成后的摘要，不改变用户的展开状态。对话块动效（`blockMotion.ts`、`disclosureMotion.ts`）共用一个 MutationObserver，只读 `flowDom.ts` 列出的宿主语义标记，不接管宿主节点。
 - `src/host.ts`：插件依赖的宿主契约。
 
 ## 升级 DSH 时
 
-插件复刻了 DSH 0.4.0-rc.1 的组件、语法、链接规则和 `MarkdownText.module.css`，不依赖某次构建的资源哈希。0.4 新增的引用还原依赖 ui-primitives 没有导出的 `useMarkdownNodeRef`，插件只能部分跟进，见上面的限制。行内代码保持 `display: inline` 并克隆边框装饰，以便流式字符在胶囊内折行和淡入，这是有意保留的差异。宿主仅重新构建通常不需要改插件；修改 slot、节点数据、模块导出、设计变量或 Markdown 行为后需要重新核对。当前没有稳定的正文引擎替换接口，仍需维护消息组件适配；类型检查通过不代表新宿主运行时兼容。
+插件复刻了 DSH 0.4.0-rc.2 的组件、语法、链接规则和 `MarkdownText.module.css`，不依赖某次构建的资源哈希。0.4 新增的引用还原依赖 ui-primitives 没有导出的 `useMarkdownNodeRef`，插件只能部分跟进，见上面的限制。行内代码保持 `display: inline` 并克隆边框装饰，以便流式字符在胶囊内折行和淡入，这是有意保留的差异。宿主仅重新构建通常不需要改插件；修改 slot、节点数据、模块导出、设计变量或 Markdown 行为后需要重新核对。当前没有稳定的正文引擎替换接口，仍需维护消息组件适配；类型检查通过不代表新宿主运行时兼容。
 
 升级后按下表对照官方源码：
 
@@ -53,7 +53,7 @@ dsh plugin --profile web add @shellraining/dsh-streamdown
 | --- | --- |
 | ui-chat 的 `AssistantNodeView`、`AssistantMarkdown`、`ReasoningRow` 及其 CSS module | `src/chat/` |
 | ui-primitives 的 `MarkdownText.module.css`、`render`、`parse`、`cjkFriendlyStrong`、`math`、`katex`、`file-link` | `src/markdown/` |
-| ui-primitives `CodeBlock` 的 `contentRef` 和流式高亮 DOM（`span.line` 内的 token span） | `src/markdown/codeFade.ts` |
+| ui-primitives `CodeBlock` 的流式高亮 DOM（`span.line` 内的 token span） | `src/markdown/codeFade.ts` |
 | 宿主全局 KaTeX 样式的版本 | 根 `pnpm-workspace.yaml` 里 `katex` 的版本 |
 | ui-chat 和 ui-tool 的对话流标记（`data-chat-flow`、`data-chat-flow-key`、`data-chat-node-key`、`data-chat-flow-kind`、`data-chat-running`、`data-chat-following-tail`、`data-conversation-scroll`、`data-chat-turn-spacer`、`data-chat-motion`、`data-input-fold`、`data-step-process-body`、`data-turn-process`、`data-chat-call-id`、`data-subcalls`、`data-state` 等）；ui-chat 跟随底部时在新块出现的同一帧内瞬间滚到底，底部预留空白是对话列之后的同级元素，新内容先填满它再推动滚动范围；ui-primitives `DisclosureRow` 卸载展开内容的方式 | `src/chat/flowDom.ts`、`src/chat/blockMotion.ts`、`src/chat/disclosureMotion.ts` |
 

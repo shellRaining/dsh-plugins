@@ -226,7 +226,7 @@ function reveal(root: HTMLElement, store: FadeStore): void {
  * Fade the code a streaming block reveals.
  * @param fade - the enclosing block's fade mode; `off` stops observing and lets running fades finish.
  * @param code - fence text; a non-append change treats the current text as already seen.
- * @returns a ref for CodeBlock's `contentRef`.
+ * @returns a ref for the element that wraps the fence.
  */
 export function useCodeFade(fade: StreamdownBlockFade, code: string): (element: HTMLDivElement | null) => void {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);

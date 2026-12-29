@@ -7,9 +7,10 @@
  * keeps whatever title it already has.
  */
 import type { Context } from "@deepseek-ai/cordis";
+import { AuxiliaryModel, type AuxiliarySlot } from "@deepseek-ai/dsh-auxiliary-model";
 import type {
+  ConfigureCall,
   GenerateOptions,
-  LlmCallConfig,
   RequestUserInput,
   StreamChunk,
 } from "@deepseek-ai/dsh-llm";
@@ -39,8 +40,7 @@ export const name = "session-title-layout";
 
 export const inject = ["sessionTitle", "llm"];
 
-// The brand constructor is an identity function; a cast keeps the built output
-// free of runtime imports from Harness packages.
+// The brand constructor is an identity function; a cast saves a runtime import.
 const PROVIDER_ID = name as SessionTitleProviderId;
 
 async function collectText(stream: AsyncIterable<StreamChunk>): Promise<string> {
@@ -66,23 +66,33 @@ async function collectText(stream: AsyncIterable<StreamChunk>): Promise<string> 
   return parts.join("");
 }
 
-function resolveRoute(
-  config: ResolvedConfig,
-  request: SessionTitleProviderRequest,
-): { provider: string; model: string } {
-  const route = config.route ?? request.route;
-  if (route === undefined) {
-    throw new Error(`${name}: no model route; set provider and model in the plugin config`);
-  }
-  return { provider: route.provider, model: route.model };
+const lowestEffort: ConfigureCall = (controls, model) => {
+  const lowest = model.reasoning?.efforts[0];
+  return lowest === undefined ? controls : { ...controls, reasoningEffort: lowest.id };
+};
+
+/**
+ * Declare the "Session titles" model setting DSH shows on this bundle's page.
+ * The official providers follow the shared auxiliary model by default, which
+ * may send prompts to another provider; this one stays on the session's model
+ * until the user picks something else.
+ */
+function bindTitleModel(ctx: Context): AuxiliarySlot {
+  return AuxiliaryModel.bindSlot(ctx, {
+    id: "session-title",
+    defaultModel: "primary",
+    defaultEffort: "lowest",
+    notice: "sessionLog",
+    label: { en: "Session titles", zh: "会话标题" },
+  });
 }
 
 async function generate(
   ctx: Context,
   config: ResolvedConfig,
+  slot: AuxiliarySlot | undefined,
   request: SessionTitleProviderRequest,
 ): Promise<SessionTitleProviderResult> {
-  const route = resolveRoute(config, request);
   const selected = selectMessages(request.messages, config.maxInputChars);
   if (selected.length === 0) {
     throw new Error(`${name}: no eligible messages`);
@@ -102,36 +112,25 @@ async function generate(
   };
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]);
-  const callConfig: LlmCallConfig = {
-    provider: route.provider,
-    model: route.model,
-    maxTokens: config.maxOutputTokens,
-    temperature: 0.2,
-  };
-  const prepared =
-    typeof ctx.llm.prepareCall === "function"
-      ? await ctx.llm.prepareCall(callConfig, signal, (controls, model) => ({
-          ...controls,
-          ...(model.reasoning?.efforts[0]?.id === undefined
-            ? {}
-            : { reasoningEffort: model.reasoning.efforts[0].id }),
-        }))
-      : undefined;
+  const model = await slot?.resolve(request.route, signal);
+  const route = model?.route ?? config.route;
+  if (route === undefined) throw new Error(`${name}: no model route`);
+  const prepared = await ctx.llm.prepareCall(
+    { ...route, maxTokens: config.maxOutputTokens, temperature: 0.2 },
+    signal,
+    model?.configure ?? lowestEffort,
+  );
 
   const options: GenerateOptions = {
-    ...(prepared?.config ?? callConfig),
+    ...prepared.config,
     messages: [input],
     system: buildSystemPrompt(config),
     sessionId: request.session.id,
     purpose: "session-title",
     signal,
   };
-  const stream =
-    prepared !== undefined && typeof prepared.stream === "function"
-      ? prepared.stream(options)
-      : ctx.llm.stream(options);
 
-  const parts = parseModelOutput(await collectText(stream), config);
+  const parts = parseModelOutput(await collectText(prepared.stream(options)), config);
 
   const dateInstant =
     config.dateSource === "now" ? Date.now() : request.session.header.createdAt;
@@ -139,16 +138,18 @@ async function generate(
   return {
     title: renderTitle(parts, formatDate(dateInstant, config.dateFormat), config),
     messageSeqs: selected.map((entry) => entry.message.seq),
-    model: route,
+    model: { provider: route.provider, model: route.model },
   };
 }
 
 export function apply(ctx: Context, rawConfig: Config = {}): void {
   const config = resolveConfig(rawConfig);
+  // A route fixed in the plugin config wins, so do not offer a setting that would have no effect.
+  const slot = config.route === undefined ? bindTitleModel(ctx) : undefined;
 
   ctx.sessionTitle.register({
     id: PROVIDER_ID,
     automatic: config.automatic,
-    generate: (request) => generate(ctx, config, request),
+    generate: (request) => generate(ctx, config, slot, request),
   });
 }

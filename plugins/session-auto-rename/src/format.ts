@@ -90,7 +90,7 @@ export interface Config {
   summaryLanguage?: string;
   /** When new prompts trigger regeneration. */
   automatic?: AutomaticMode;
-  /** Auxiliary model route; both or neither. Default: the session's main route. */
+  /** Fixed title model; both or neither. Default: the model picked in DSH's settings, else the session's. */
   provider?: string;
   model?: string;
   /** Budget, in characters, of user text sent to the model. */

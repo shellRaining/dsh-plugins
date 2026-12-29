@@ -40,6 +40,9 @@ export interface ToolCatalog {
 }
 
 const LEADING_WORD_PREFIX = /^[a-z][a-z0-9]{1,23}_(.+)$/;
+const MCP_NAMESPACE = /^mcp__.+?__/;
+/** Raw name of the loader DSH registers for an MCP server whose tools load on demand (since 0.2.3-alpha.2). */
+const MCP_LOADER = "load_tools";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -132,6 +135,15 @@ function stripMcpNamespace(value: string): string | undefined {
   if (separator < 0) return undefined;
   const tail = value.slice(separator + 2);
   return tail.length > 0 ? tail : undefined;
+}
+
+/**
+ * Whether the name addresses a server whose unloaded tools are missing from the catalog.
+ * Such a name may be a real tool, so guessing could run a different one with other effects.
+ */
+function mayBeUnloadedMcpTool(rawName: string, catalog: ToolCatalog): boolean {
+  const namespace = MCP_NAMESPACE.exec(rawName)?.[0];
+  return namespace !== undefined && catalog.byExact.has(`${namespace}${MCP_LOADER}`);
 }
 
 /** Optimal string alignment (Damerau-Levenshtein) edit distance. */
@@ -288,6 +300,9 @@ export function matchToolName(
   // 2. Exact case / camelCase / separator normalization (e.g. WebSearch -> web_search).
   const normalizedHit = matchCandidate(rawName, catalog, "normalized", argKeys);
   if (normalizedHit !== undefined) return normalizedHit;
+
+  // The host answers UNKNOWN_TOOL, which tells the model to load the tool first.
+  if (mayBeUnloadedMcpTool(rawName, catalog)) return undefined;
 
   // 3. Strip leaked MCP namespace (`mcp__<server>__<rest>`) and CPA single-word alias (`<word>_<rest>`).
   const mcpTail = stripMcpNamespace(rawName);

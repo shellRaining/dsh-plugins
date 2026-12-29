@@ -11,7 +11,6 @@
 |  | [Streamdown](plugins/streamdown) | 助手回复流式渲染，引擎 fork 自 lobehub/streamdown | `dsh plugin --profile web add @shellraining/dsh-streamdown` |
 | <img src="plugins/session-auto-rename/icon.png" width="36" height="36" alt="" /> | [会话自动命名](plugins/session-auto-rename) | 根据对话自动命名，支持自定义标题格式和摘要语言 | `dsh plugin --profile web add @shellraining/dsh-session-auto-rename` |
 | <img src="plugins/shellraining-brand/icon.png" width="36" height="36" alt="" /> | [shellRaining 品牌](plugins/shellraining-brand) | 替换侧栏和首页的品牌标识；fork 后可替换为自己的资源 | `dsh plugin --profile web add @shellraining/dsh-brand` |
-|  | [转圈图标降耗](plugins/spinner-throttle) | 运行中的转圈图标外观不变，渲染进程 CPU 占用降低 | `dsh plugin --profile web add @shellraining/dsh-spinner-throttle` |
 |  | [思考强度选择](plugins/effort-picker) | `/effort` 选思考强度，切换模型后立即弹出强度列表 | `dsh plugin --profile web add @shellraining/dsh-effort-picker` |
 |  | [Vim 菜单键位](plugins/vim-menu-keys) | 弹出列表里用 `Ctrl-n`/`Ctrl-p`、`Ctrl-j`/`Ctrl-k` 上下移动 | `dsh plugin --profile web add @shellraining/dsh-vim-menu-keys` |
 | <img src="plugins/session-history/icon.svg" width="36" height="36" alt="" /> | [历史会话](plugins/session-history) | 侧栏新页面按工作区浏览全部会话和归档状态，已归档会话不用取消归档也能查看 | `dsh plugin --profile web add @shellraining/dsh-session-history` |
@@ -33,14 +32,15 @@
 
 ## 已下线的插件
 
-DSH 0.2.2 起宿主内置了同类功能，以下插件停止维护，npm 上已发布的版本保留：
+宿主内置了同类功能，以下插件停止维护，npm 上已发布的版本保留：
 
-| 插件 | 替代 |
-| --- | --- |
-| `@shellraining/dsh-plugin-updates` | 插件管理页内置的第三方插件更新 |
-| `@shellraining/dsh-sidebar-session-preview` | 侧栏会话与工作区的内置悬浮卡 |
+| 插件 | 替代 | 从哪个 DSH 版本起 |
+| --- | --- | --- |
+| `@shellraining/dsh-plugin-updates` | 插件管理页内置的第三方插件更新 | 0.2.2 |
+| `@shellraining/dsh-sidebar-session-preview` | 侧栏会话与工作区的内置悬浮卡 | 0.2.2 |
+| `@shellraining/dsh-spinner-throttle` | 转圈图标改用合成线程执行的动画，不再逐帧重绘 | 0.2.3-alpha.4 |
 
-升级到 DSH 0.2.2 后，如已安装，请在插件管理页移除。
+升级到对应版本后，如已安装，请在插件管理页移除。
 
 ## 包名迁移
 
@@ -60,7 +60,7 @@ Cordis 配置 ID `acrylic-wallpaper`、`local-annotation`、`session-title-layou
 
 ## 兼容性
 
-插件按 DSH `0.4.0-rc.1`（`@deepseek-ai/dsh-* 0.4.0-rc.1`、`@deepseek-ai/cordis 4.3.0`）开发，并对照 `0.3.0-rc.5` 的源码保持兼容，`engines.dsh` 上限写到 `<0.5.0`。Streamdown 依赖 0.2.2 新增的宿主接口，要求 DSH `>=0.2.2-rc.1 <0.5.0`；侧边对话依赖 0.2.3 的侧栏会话标签和侧边会话来源，要求 `>=0.2.3-alpha.3 <0.5.0`。各包 `engines.dsh` 已声明。DSH 的 client 注入 API 仍在 rc 阶段，升级 DSH 后如插件报 token 缺失，等待本仓库适配即可。
+插件按 DSH `0.4.0-rc.2`（`@deepseek-ai/dsh-* 0.4.0-rc.2`、`@deepseek-ai/cordis 4.3.0`）开发，并对照 `0.3.0-rc.5` 的源码保持兼容，`engines.dsh` 上限写到 `<0.5.0`。Streamdown 依赖 0.2.2 新增的宿主接口，要求 DSH `>=0.2.2-rc.1 <0.5.0`；侧边对话依赖 0.2.3 的侧栏会话标签和侧边会话来源，要求 `>=0.2.3-alpha.3 <0.5.0`；会话自动命名使用 0.4 的辅助模型设置，要求 `>=0.4.0-alpha.1 <0.5.0`。各包 `engines.dsh` 已声明。DSH 的 client 注入 API 仍在 rc 阶段，升级 DSH 后如插件报 token 缺失，等待本仓库适配即可。
 
 ## 开发
 

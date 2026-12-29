@@ -1,4 +1,4 @@
-// DSH 宿主端里本插件用到的最小接口，按 0.3.0-rc.5 和 0.4.0-rc.1 的源码核对。
+// DSH 宿主端里本插件用到的最小接口，按 0.3.0-rc.5 和 0.4.0-rc.2 的源码核对。
 // 只描述结构，不导入宿主内部包。
 
 // ---- api-session-controller：ctx.sessionController
@@ -7,12 +7,50 @@ export interface ForkValue {
   readonly sessionId: string;
 }
 
+/** 派生出的会话继承到的状态；提供它的宿主插件没有启用时，没有对应的键。 */
+export interface InheritedState {
+  readonly todos?: readonly unknown[] | null;
+  readonly plan?: { readonly active: boolean; readonly pending: boolean };
+  readonly goal?: {
+    readonly goal: { readonly id: string; readonly revision: number };
+    readonly updatedAt: number;
+  } | null;
+}
+
+export interface ForkedSession {
+  /** 从主会话继承的事件数，之后的事件属于子会话自己。 */
+  readonly inheritedEventCount: number;
+  readEvents(from: number, toExclusive: number): Promise<readonly { readonly type: string; readonly data: unknown }[]>;
+  append(type: 'todo/write', data: { readonly todos: readonly [] }): unknown;
+  append(type: 'plan/mode', data: { readonly active: false }): unknown;
+  append(type: 'goal/change', data: {
+    readonly kind: 'goal/change';
+    readonly version: 1;
+    readonly operation: 'clear';
+    readonly cleared: { readonly id: string; readonly revision: number };
+    readonly clearedAt: number;
+  }): unknown;
+}
+
+export interface ForkedAgent {
+  readonly inbox: { clear(): void };
+  readonly session: ForkedSession;
+}
+
+export interface AgentContext {
+  readonly sessionProjections: {
+    getProjections(session: ForkedSession, keys: readonly (keyof InheritedState)[]): { readonly values: InheritedState };
+  };
+}
+
 export interface ForkPlan {
-  readonly cut: { readonly kind: 'latest-completed-turn' };
+  readonly cut: { readonly kind: 'latest-started' };
   /** 写进子会话 header 的来源标记。 */
   readonly meta: { readonly origin: 'side'; readonly parentSession: string };
   /** 子会话发布前、挂载智能体预设前运行。 */
-  readonly beforePresetMount: (agentCtx: unknown, agent: { readonly inbox: { clear(): void } }) => void;
+  readonly beforePresetMount: (agentCtx: AgentContext, agent: ForkedAgent) => void;
+  /** 子会话发布前、挂载智能体预设后运行，此时预设注册的投影已经可读。 */
+  readonly afterPresetMount: (agentCtx: AgentContext, agent: ForkedAgent) => Promise<void>;
 }
 
 export interface SessionController {

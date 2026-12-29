@@ -1,5 +1,5 @@
 /**
- * ui-chat and ui-tool DOM anchors (DSH 0.2.2-rc.1, rechecked against 0.4.0-rc.1) that block motion reads.
+ * ui-chat and ui-tool DOM anchors (DSH 0.2.2-rc.1, rechecked against 0.4.0-rc.2) that block motion reads.
  * Only semantic data-* attributes and the plugin's own classes; re-check them
  * on every DSH upgrade. A missing anchor only disables the matching motion.
  */
@@ -31,7 +31,8 @@ export const TRAILING = '[data-chat-running], [data-submission-echo], [data-pend
 /** ui-chat's own fold motion owns a row while it collapses or reveals. */
 export const HOST_MOTION = '[data-chat-motion="collapse"], [data-chat-motion="reveal"]';
 export const GROUP_TITLE = 'button[data-process-activity]';
-export const TOOL_ROW = '[data-chat-call-id] [data-variant][data-state]';
+/** Tool rows; `run_code` and similar calls render `data-program-call` instead of a variant since DSH 0.2.3-alpha.4. */
+export const TOOL_ROW = '[data-chat-call-id] :is([data-variant], [data-program-call])[data-state]';
 /** ui-chat's fold room, a sibling after the column whose inline height it reclaims as content grows. */
 const TURN_SPACER = '[data-chat-turn-spacer]';
 

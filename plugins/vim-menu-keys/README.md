@@ -31,7 +31,7 @@ dsh plugin --profile web add @shellraining/dsh-vim-menu-keys
 插件在捕获阶段把上述按键换成发给焦点元素的 `↓`/`↑` 事件，由各菜单原有的键盘处理负责移动，不读写菜单状态。判断“有展开的列表”依据 ARIA 与宿主菜单属性：焦点在 `role="menu"`、`data-menu-popup`、`role="listbox"`、带 `aria-controls` 的 `role="searchbox"` 或带 `aria-haspopup="menu"|"listbox"` 且 `aria-expanded="true"` 的元素内，页面上有可见的 `role="listbox"`，或者焦点在按钮上且页面有可见的 `role="menu"` / `data-menu-popup`。普通折叠面板按钮（无 `aria-haspopup` 的 `aria-expanded="true"`）和不属于菜单的搜索框（无 `aria-controls`，比如 DSH 0.4 插件管理页的搜索框）不会误拦截。上游改了这些语义属性时需要重新核对。
 
 - Windows 和 Linux 上 `Ctrl` 是 DSH 的主修饰键，`Ctrl-n`、`Ctrl-k` 等已绑定的快捷键会先被桌面端原生拦截，本插件收不到。macOS 不受影响。
-- 菜单若只认可信事件（`isTrusted`），合成的方向键不会生效；DSH `0.2.3-alpha.2` 到 `0.4.0-rc.1` 的上述菜单都不检查这一点。
+- 菜单若只认可信事件（`isTrusted`），合成的方向键不会生效；DSH `0.2.3-alpha.2` 到 `0.4.0-rc.2` 的上述菜单都不检查这一点。
 
 ## 许可
 

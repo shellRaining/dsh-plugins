@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-session-auto-rename",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "根据对话内容自动命名会话，支持自定义标题格式和摘要语言。",
   "keywords": [
     "deepseek-harness",
@@ -39,7 +39,7 @@
   ],
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.1-rc.2 <0.5.0"
+    "dsh": ">=0.4.0-alpha.1 <0.5.0"
   },
   "scripts": {
     "build": "pnpm run typecheck && node build.ts && tsc -p tsconfig.json --emitDeclarationOnly",
@@ -51,16 +51,21 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "catalog:peers"
+    "@deepseek-ai/cordis": "catalog:peers",
+    "@deepseek-ai/dsh-auxiliary-model": "catalog:peers"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-auxiliary-model": {
       "optional": true
     }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "catalog:",
     "@deepseek-ai/dsh-agent": "catalog:",
+    "@deepseek-ai/dsh-auxiliary-model": "catalog:",
     "@deepseek-ai/dsh-brand": "catalog:",
     "@deepseek-ai/dsh-llm": "catalog:",
     "@deepseek-ai/dsh-session": "catalog:",

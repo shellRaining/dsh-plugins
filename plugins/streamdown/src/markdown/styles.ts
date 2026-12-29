@@ -1,6 +1,6 @@
 /**
  * Visual parity with the host Markdown sheet: ui-primitives
- * `MarkdownText.module.css` 0.4.0-rc.1 (MIT, Copyright (c) 2026 DeepSeek),
+ * `MarkdownText.module.css` 0.4.0-rc.2 (MIT, Copyright (c) 2026 DeepSeek),
  * body and compact variants, with the CSS-module classes renamed to `dsh-sd-*`.
  * Inline code stays `display: inline` with cloned box decoration (plugin
  * change) so streamed characters wrap and fade inside the chip.

@@ -113,7 +113,7 @@ export function measureClosed(frame: HTMLElement): Pick<FrameGeometry, 'availabl
 }
 
 export function desiredWidth(geometry: Pick<FrameGeometry, 'available' | 'viewport'>, ratio: number): number | null {
-  // 0.2.1-rc.3 至 0.4.0-rc.1 的边界：中栏至少 400px，右栏至少 300px，最多视口的 70%。
+  // 0.2.1-rc.3 至 0.4.0-rc.2 的边界：中栏至少 400px，右栏至少 300px，最多视口的 70%。
   const maximum = Math.min(geometry.available - 400, geometry.viewport * 0.7);
   if (maximum < 300) return null;
   return Math.max(300, Math.min(maximum, geometry.available * ratio));

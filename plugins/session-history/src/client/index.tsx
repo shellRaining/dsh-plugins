@@ -21,6 +21,8 @@ const RESOURCE_PREFIX = `dsh-resource://${RESOURCE_PROTOCOL}/session/`;
 const MENU_ICON_KEY = 'sessionHistory.preview';
 const REFERENCE_SOURCE = 'sessionHistory';
 const COMMAND_ID = 'sessionHistory.toggle';
+/** 内容检索最多取这么多页，每页 100 个会话。很短的词几乎每个会话都命中，不能无限取下去。 */
+const CONTENT_PAGES = 5;
 /** ⌘⇧H / Ctrl+Shift+H。Web 的 ⌘⌥H 在 macOS 上是系统的“隐藏其他应用”，所以 Web 也用 Shift。 */
 const BINDING = { code: 'KeyH', modifiers: ['primary', 'shift'] } as const;
 
@@ -123,15 +125,24 @@ export function apply(ctx: ClientContext): void {
     const hits = new Map<string, string>();
     if (ctx.sessions.searchStream !== undefined) {
       let indexing = false;
-      const frames = ctx.sessions.searchStream({ query, archived: 'include', expanded: true, continuation: refresh }, signal);
-      for await (const frame of frames) {
-        if (frame.type === 'done') {
-          contentIndex.set(frame.available);
-          indexing = !frame.complete && (frame.progress?.state ?? 'indexing') === 'indexing';
-          break;
+      // 分组和归档状态在取回之后才筛选，只取第一页会漏掉排在后面的会话。
+      for (let page = 0; page < CONTENT_PAGES; page += 1) {
+        const seen = [...hits.keys()];
+        let hasMore = false;
+        const frames = ctx.sessions.searchStream({
+          query, archived: 'include', expanded: true, seen, continuation: refresh || page > 0,
+        }, signal);
+        for await (const frame of frames) {
+          if (frame.type === 'done') {
+            contentIndex.set(frame.available);
+            indexing = !frame.complete && (frame.progress?.state ?? 'indexing') === 'indexing';
+            hasMore = frame.hasMore;
+            break;
+          }
+          // 只命中标题时片段就是标题，行里已经有了。
+          for (const item of frame.items) hits.set(item.sessionId, item.field === 'title' ? '' : item.snippet);
         }
-        // 只命中标题时片段就是标题，行里已经有了。
-        for (const item of frame.items) hits.set(item.sessionId, item.field === 'title' ? '' : item.snippet);
+        if (!hasMore || hits.size === seen.length) break;
       }
       return { hits, indexing };
     }

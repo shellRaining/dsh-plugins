@@ -99,7 +99,7 @@ export class TrackedSessions {
   }
 }
 
-/** `fork-unavailable`：主会话还没有完成的轮次；`ineligible`：子智能体或侧边会话不可派生；`create`：派生或打开会话失败；`prompt`：问题没有发出。 */
+/** `fork-unavailable`：主会话还没有可以派生的对话；`ineligible`：子智能体或侧边会话不可派生；`create`：派生或打开会话失败；`prompt`：问题没有发出。 */
 export type LaunchFailure = 'fork-unavailable' | 'ineligible' | 'create' | 'prompt';
 
 export type LaunchState =
@@ -258,7 +258,7 @@ export class Launch implements Store<LaunchState> {
 
   private async steps(): Promise<string> {
     const { sessions } = this.deps;
-    // 派生只截到最近一次完成的轮次，主会话之后才切换的模型不在里面，先记下来再补选。
+    // 主会话切换过但还没用上的模型不一定在继承的历史里（0.3 只截到最近一次完成的轮次），先记下来再补选。
     const parentNext = nextSelection(sessions.binding(this.parentId));
     const childId = this.childId ?? await this.fork();
     this.checkAbandoned();

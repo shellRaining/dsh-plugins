@@ -7,7 +7,7 @@
 | `selfhost-searxng` | `GET {baseURL}/search?q=...&format=json` | SearXNG |
 | `selfhost-crawl4ai` | `POST {baseURL}/crawl`，请求体 `{"urls": [url]}` | Crawl4AI，也可以是前面套了一层路由的兼容服务 |
 
-dsh 默认使用的 DeepSeek Search API 和 Fetch API 按次计费，换成自建服务就没有这笔费用。
+dsh 默认用本地 HTTP 抓取网页；搜索在 DeepSeek 模型上走 Messages 搜索，消耗模型 token，在其他模型上走 DeepSeek Search API，按次计费。换成自建服务后，搜索不再产生这些费用。
 
 ## 要求
 

@@ -48,14 +48,6 @@ export function apply(ctx: ClientContext): void {
     const state = find.getSnapshot();
     if (state.refused !== null) find.set({ ...state, refused: null });
   };
-  // One key press can reach the command and the fixed-input path below; only the first one acts.
-  let queued = false;
-  const once = (run: () => void) => (): void => {
-    if (queued) return;
-    queued = true;
-    queueMicrotask(() => { queued = false; });
-    run();
-  };
   const open = (place: Place): void => {
     find.set({ open: true, place, request: find.getSnapshot().request + 1, seed: selectedText(), refused: null });
   };
@@ -110,10 +102,10 @@ export function apply(ctx: ClientContext): void {
     if (place.kind === 'main' && target?.closest(FOREIGN) != null) return { status: 'pass' };
     // Desktop bindings reach commands even under a dialog; the bar belongs to the page behind it.
     if (context.modal !== null) return { status: 'blocked', reason: 'modal' };
-    if (findRoot(place) !== null) return { status: 'handled', run: once(() => { open(place); }) };
+    if (findRoot(place) !== null) return { status: 'handled', run: () => { open(place); } };
     if (place.kind === 'main') return { status: 'blocked', reason: 'no-conversation' };
     const viewer = codeViewer(place);
-    if (viewer !== null) return { status: 'handled', run: once(() => { close(); openCodeFind(viewer); }) };
+    if (viewer !== null) return { status: 'handled', run: () => { close(); openCodeFind(viewer); } };
     // The browser's find still reaches what such a pane has drawn.
     if (native) {
       close();
@@ -121,28 +113,25 @@ export function apply(ctx: ClientContext): void {
     }
     return paneElement(place) === null
       ? { status: 'blocked', reason: 'no-pane' }
-      : { status: 'handled', run: once(() => { refuse(place); }) };
+      : { status: 'handled', run: () => { refuse(place); } };
   };
 
-  // Desktop only: DSH admits no `Primary+<letter>` binding on the Web, so ⌘F is taken over below there.
-  const binding = { code: 'KeyF', modifiers: ['primary'] } as const;
+  // No default binding: ⌘F is taken over below. DSH admits no `Primary+<letter>` binding on the Web, and on
+  // Desktop the code viewer reserves `Primary+F` through `registerFixed`, so a default here would stay in
+  // conflict and make "reset all shortcuts" fail for every other command as well.
   ctx.effect(() => ctx.shortcuts.register({
     id: COMMAND_ID,
     label: () => t('command'),
     aliases: ['find in page', 'find in conversation', '会话内查找', '页内查找'],
-    defaults: { 'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding },
+    defaults: {},
     regions: ['page', 'editable'],
     modals: [],
     resolve: context => resolve(context, false),
   }), 'chat-find: shortcut');
 
-  // The file preview's own find reserves `Primary+F` through `registerFixed`: always since DSH 0.4
-  // (`codeViewer.find`), only with `newFilePreview` on in 0.3 (`documentPreview.source.find`). The registry
-  // then marks the default binding of `chat-find.open` as a conflict and never runs it, so on 0.4 Desktop
-  // this DOM path is the one that opens the bar.
-  //
-  // On the Web the same path takes ⌘F over from the browser, until the user gives the command another
-  // binding or clears it in the keyboard settings.
+  // ⌘F opens the bar until the user gives the command another binding or clears it in the keyboard settings,
+  // or binds ⌘F to another command. The catalog lists editable commands only, so the code viewer's fixed
+  // find does not count; it answers inside its editor, which `resolve` leaves alone.
   ctx.effect(() => ctx.shortcuts.observeFixedInput?.((input) => {
     if (input.type !== 'keydown') return;
     const { gesture, context } = input;
@@ -152,26 +141,19 @@ export function apply(ctx: ClientContext): void {
     if (gesture.defaultPrevented || gesture.composing || gesture.code !== 'KeyF'
       || gesture.secondCode !== undefined || !primary || gesture.alt || gesture.shift) return;
 
-    const primaryModifier = macos ? 'meta' : 'control';
-    const row = ctx.shortcuts.catalog?.getSnapshot().find(entry => entry.id === COMMAND_ID);
-    const loading = ctx.shortcuts.config?.getSnapshot().status === 'loading';
-    const native = runtime === 'web';
-    if (native) {
-      if (row === undefined || row.modified || loading) return;
-      // Holding the keys down is one request; its repeats arrive in the bar it just opened.
-      if (gesture.repeat && find.getSnapshot().open) {
-        input.consume();
-        return;
-      }
-    } else if (row !== undefined) {
-      // Unbound by the user, or rebound to another shortcut.
-      if (!isPrimaryF(row.binding, primaryModifier)) return;
-      if (!loading && row.issue === null && row.conflicts.length === 0) return;
+    const catalog = ctx.shortcuts.catalog?.getSnapshot() ?? [];
+    const row = catalog.find(entry => entry.id === COMMAND_ID);
+    if (row === undefined || row.modified || ctx.shortcuts.config?.getSnapshot().status === 'loading') return;
+    if (catalog.some(entry => isPrimaryF(entry.binding, macos ? 'meta' : 'control'))) return;
+    // Holding the keys down is one request; its repeats arrive in the bar it just opened.
+    if (gesture.repeat && find.getSnapshot().open) {
+      input.consume();
+      return;
     }
 
-    const resolution = resolve(context, native);
+    const resolution = resolve(context, runtime === 'web');
     if (resolution.status !== 'handled') return;
     input.consume();
     if (!gesture.repeat) resolution.run();
-  }), 'chat-find: fixed-input fallback');
+  }), 'chat-find: find key');
 }

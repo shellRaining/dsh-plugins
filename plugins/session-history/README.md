@@ -28,7 +28,7 @@ DSH 0.3 的全文检索默认关闭，需要在 profile 的 `cordis.patch.yml` �
 
 ## 为什么已归档的会话在侧栏里打不开
 
-这是 DSH 从 0.2.3 起的设计，0.4.0-rc.1 仍是如此，不是故障，限制全部在浏览器端的 `ui-workspace`（以及替换它的 dsh-workspace-folders）：
+这是 DSH 从 0.2.3 起的设计，0.4.0-rc.2 仍是如此，不是故障，限制全部在浏览器端的 `ui-workspace`（以及替换它的 dsh-workspace-folders）：
 
 - 侧栏点击已归档的行只弹“已归档对话暂时无法查看，请取消归档后查看”，不会导航。
 - 主视图的导航策略在会话列表每次变化时检查当前会话，发现已归档就清空主视图，所以即使用别的入口把已归档会话塞进主视图，也会马上被清掉。
@@ -54,7 +54,7 @@ pnpm --filter @shellraining/dsh-session-history build
 
 ## 实现与兼容性
 
-依据 DSH `0.2.3-alpha.2` 的源码实现，并按 `0.3.0-rc.5` 和 `0.4.0-rc.1` 的源码核对过，宿主接口集中在 [src/client/host.ts](src/client/host.ts)：
+依据 DSH `0.2.3-alpha.2` 的源码实现，并按 `0.3.0-rc.5` 和 `0.4.0-rc.2` 的源码核对过，宿主接口集中在 [src/client/host.ts](src/client/host.ts)：
 
 | 依赖 | 用途 |
 | --- | --- |
@@ -64,7 +64,7 @@ pnpm --filter @shellraining/dsh-session-history build
 | `conversation.content` Factory | 在主面板的 session 作用域子 slot 里渲染嵌入式会话，只显示聊天视图，做法与宿主右栏的子会话标签页相同。 |
 | `conversation.composer` chain | 已归档会话的输入框接管，优先级 -20。已归档会话只会出现在本页预览里，不影响主视图。 |
 | `ctx.uiWorkspace` | 打开、归档、取消归档。归档的若是主视图会话，宿主会切回会话面板，插件随后把面板切回本页。 |
-| `ctx.sessions.searchStream`（DSH 0.4 起） | 检索对话内容。默认会排除已归档会话，所以请求里写明包含。索引还没建完时宿主只返回已有部分，插件隔 2 秒重查，间隔逐次翻倍到 30 秒。 |
+| `ctx.sessions.searchStream`（DSH 0.4 起） | 检索对话内容。默认会排除已归档会话，所以请求里写明包含。宿主每次最多返回 100 个会话，插件连续翻页，最多取 500 个。索引还没建完时宿主只返回已有部分，插件隔 2 秒重查，间隔逐次翻倍到 30 秒。 |
 | `ctx.sessions.search`（DSH 0.3） | 同上，0.4 已移除。宿主关闭索引时只返回一条说明，没有专用错误码，这里按消息里的 `disabled` 判断。 |
 | `ctx.contextMenus`、`contextMenu.icon` | 侧栏会话菜单的“在历史会话中查看”，只对已归档会话出现。服务不存在时这部分不激活。 |
 | `ctx.shortcuts`、`ctx.layout.panelInfo` | “打开或关闭历史会话”命令，默认 ⌘⇧H / Ctrl+Shift+H。Linux 桌面版把 Ctrl+H 系列留给输入框，Linux 的 Web 版不接受 Mod+Shift+字母，默认键位会被宿主拒绝，所以 Linux 不设默认值。服务不存在时这部分不激活。 |

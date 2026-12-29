@@ -23,7 +23,7 @@ feat/261022/add dark mode to settings
 
 ## 要求
 
-- dsh `>=0.2.1-rc.2 <0.5.0`
+- dsh `>=0.4.0-alpha.1 <0.5.0`，更早的 dsh 请用 0.1.7
 - Node.js 24.9 及以上
 
 dsh 同一时间只允许一个异步标题 provider。本包的 bundle 会禁用自带的 `session-title-llm`，不要同时启用别的 provider（比如 all-prompts 那个 bundle）。
@@ -69,14 +69,18 @@ dsh plugin --profile web add @shellraining/dsh-session-auto-rename
 | `summaryMaxLength` | `40`（`concise` 为 `24`），并受 80 UTF-8 字节预算约束 | 摘要最多字符数。未显式设置时，同时按非摘要段的 UTF-8 字节开销动态限制摘要预算（如默认 `conventional` 下中文最多 21 字），确保完整落入宿主 80 字节上限；显式设置时按用户配置为准。 |
 | `summaryLanguage` | 跟随用户语言 | 摘要语言，如 `中文`、`English`。 |
 | `automatic` | `first-prompt` | `first-prompt` 只生成一次；`all-prompts` 随新消息重新生成。 |
-| `provider`、`model` | 会话主路由 | 生成标题用的辅助模型，要么都设要么都不设。 |
+| `provider`、`model` | 见“选择模型” | 固定生成标题用的模型，要么都设要么都不设。 |
 | `maxInputChars` | `8000` | 发给模型的用户文本预算：第一条消息加能放下的最新几条，每条最多取 2000 字符。 |
 | `maxOutputTokens` | `4096` | 标题请求的输出 token 上限（推理模型会自动选用支持的最低思考档位）。 |
 | `timeoutMs` | `60000` | 标题请求的超时。 |
 
 配置无效时插件在激活阶段报错，并指出字段名。
 
-dsh 0.4 新增了辅助模型设置，自带的标题插件改从 `auxiliary-model-session-title` 这一行读取模型。本插件不读这一行，也不跟随「设置 → 模型」里的辅助模型，`provider` 和 `model` 仍写在 `session-title-layout` 下。如果按 dsh 升级指南把它们移走，标题请求会改用会话主路由。启用本插件后，「插件 → 内置」里不再出现「会话标题」的模型设置页。
+## 选择模型
+
+标题默认用会话当前的模型和它支持的最低思考档位。要换模型，打开本插件的详情页，在「会话标题」里选择：跟随主模型、跟随「设置 → 模型」里的辅助模型，或者指定一个模型和思考档位。这项设置保存在 `auxiliary-model-session-title` 这一行，和 dsh 自带的标题插件共用，之前给自带插件选过的模型会继续生效。
+
+`session-title-layout` 下写了 `provider` 和 `model` 时以它们为准，详情页不再显示上面的设置。删掉这两项就能改用界面选择。
 
 ## 行为
 
@@ -87,7 +91,7 @@ dsh 0.4 新增了辅助模型设置，自带的标题插件改从 `auxiliary-mod
 
 ## 隐私
 
-标题生成会把你的提示词发给所配置的模型路由。使用 `all-prompts` 时，每条新消息都会触发一次。请把 `provider` 和 `model` 指向你放心发送提示词的路由。如果这条路由是 DeepSeek 官方接口，并且开启了 Session Log 上传（dsh 默认开启），请求还会附带待上传的会话事件和环境信息。
+标题生成会把你的提示词发给所配置的模型路由。使用 `all-prompts` 时，每条新消息都会触发一次。请选一个你放心把提示词发过去的模型。如果这条路由是 DeepSeek 官方接口，并且开启了 Session Log 上传（dsh 默认开启），请求还会附带待上传的会话事件和环境信息。
 
 ## 开发
 

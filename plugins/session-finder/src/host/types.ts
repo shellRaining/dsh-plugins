@@ -1,5 +1,5 @@
 // The slice of DSH Host services this plugin uses, checked against the
-// 0.4.0-rc.1 sources. Kept structural so the bundle imports no Harness package
+// 0.4.0-rc.2 sources. Kept structural so the bundle imports no Harness package
 // at runtime; when DSH changes one of these, adjust it here.
 
 export interface SessionHeader {

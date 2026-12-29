@@ -71,8 +71,9 @@ export function codeViewer(place: Place): Element | null {
 export function openCodeFind(viewer: Element): void {
   const field = viewer.querySelector<HTMLElement>('.cm-search input');
   if (field !== null) field.focus();
-  // Its toolbar's find button is the one that names a shortcut.
-  else viewer.querySelector<HTMLElement>('button[aria-keyshortcuts]')?.click();
+  // Its toolbar's find button is the one that names a shortcut. Once the user binds that shortcut to another
+  // command no button names one; the find button still comes first.
+  else (viewer.querySelector<HTMLElement>('button[aria-keyshortcuts]') ?? viewer.querySelector<HTMLElement>('button'))?.click();
 }
 
 /** What a refresh observes: survives turn, Session and tab changes at the place. */

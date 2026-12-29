@@ -1,4 +1,4 @@
-// DSH 客户端里本插件用到的最小接口，按 0.3.0-rc.5 与 0.4.0-rc.1 的源码核对。
+// DSH 客户端里本插件用到的最小接口，按 0.3.0-rc.5 与 0.4.0-rc.2 的源码核对。
 // 只描述结构，不导入宿主内部包；上游改动时先在这里对照。
 import type { ComponentType, ReactNode } from 'react';
 
@@ -65,6 +65,8 @@ export type SessionSearchFrame =
     readonly available: boolean;
     /** 索引还没覆盖全部会话时为 false。 */
     readonly complete: boolean;
+    /** 命中的会话超过本次上限。 */
+    readonly hasMore: boolean;
     readonly progress?: { readonly state: 'indexing' | 'settled' | 'failed' };
   };
 
@@ -80,11 +82,15 @@ export interface SessionsService {
     readonly items: readonly SessionSearchItem[];
     readonly hasMore: boolean;
   }>>;
-  /** 0.4 起。默认排除已归档会话；`expanded` 把结果上限从 20 提到 100，`continuation` 表示重查同一个词。 */
+  /**
+   * 0.4 起。默认排除已归档会话；`expanded` 把每次的结果上限从 20 提到 100，`seen` 跳过已经拿到的会话来取下一页，
+   * `continuation` 表示翻页或重查同一个词。
+   */
   searchStream?(request: {
     readonly query: string;
     readonly archived: 'include';
     readonly expanded: true;
+    readonly seen: readonly string[];
     readonly continuation: boolean;
   }, signal: AbortSignal): AsyncIterable<SessionSearchFrame>;
 }

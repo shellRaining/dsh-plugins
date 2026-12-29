@@ -129,6 +129,8 @@ var GLYPH_DATA = {
 	]
 };
 var STYLE_ID = "dsh-shellraining-brand-styles";
+/** Set on the host element that holds the hero mark while the mark is mounted. */
+var HERO_SEAT = "data-shellraining-hero-seat";
 var stylesActive = false;
 /** Inject a stylesheet once per document while active. Safe to call at any boot stage. */
 function ensureStyles() {
@@ -144,21 +146,18 @@ function ensureStyles() {
    conversation package's own markup, and the locale registry allows one owner
    per (namespace, locale), so they cannot be replaced by dictionary
    registration. Their CSS-module class names are content-hashed and change
-   between builds, so this anchors on our own attribute instead.
+   between builds, so the hero mark puts its own attribute on the host element
+   around it, and this anchors on that attribute.
 
    Real DOM shape (conversation HeroShell):
      div.headline
      ├── span.fishHitbox      <- the slot; our mark renders inside it
      └── span.titleGroup      <- headline text + "Preview" badge
-   So: hide the span that follows the span holding our mark, or the mark
-   itself when it is that span. The descendant argument keeps this working
-   regardless of how many wrapper elements the slot renderer introduces around
-   our mark. No :has() may come before the parent combinator (the former
-   div:has(...) > ... form): with it, each DOM insertion anywhere cost about
-   2.5ms of style recalculation in a long conversation, and Mermaid's text
-   measurement inserts some 85 times per diagram. */
-span:has([data-shellraining-hero]) + span,
-[data-shellraining-hero] + span {
+   Do not find the seat with span:has(...) + span. With no class, id or
+   attribute on either side of the +, Chromium restyles every span under a
+   parent whenever a child is inserted before another, which in a long
+   conversation means all highlighted code. */
+[${HERO_SEAT}] + span {
   display: none !important;
 }
 
@@ -404,6 +403,12 @@ function ShellRainingWordmark({ size, hero }) {
 	const vbH = iy1 - iy0 + 40;
 	const ref = react.useRef(null);
 	const [drawKey, setDrawKey] = react.useState(0);
+	react.useLayoutEffect(() => {
+		if (hero !== true) return;
+		const seat = ref.current?.closest("span:has(+ span)");
+		seat?.setAttribute(HERO_SEAT, "");
+		return () => seat?.removeAttribute(HERO_SEAT);
+	}, [hero]);
 	react.useEffect(() => {
 		const node = ref.current;
 		if (node === null) return;

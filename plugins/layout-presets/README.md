@@ -48,7 +48,7 @@ dsh plugin --profile web add /absolute/path/to/dsh-plugins/plugins/layout-preset
 
 ## 已知限制与兼容性
 
-实现依据是 `@deepseek-ai/dsh-client-ui-layout` 的 `0.2.1-rc.3`，并按 `0.3.0-rc.5` 和 `0.4.0-rc.1` 的源码核对过。包中的 DSH 版本范围只限制安装候选，不保证范围内所有版本都兼容。
+实现依据是 `@deepseek-ai/dsh-client-ui-layout` 的 `0.2.1-rc.3`，并按 `0.3.0-rc.5` 和 `0.4.0-rc.2` 的源码核对过。包中的 DSH 版本范围只限制安装候选，不保证范围内所有版本都兼容。
 
 宿主尚未公开宽度设置接口，本包通过注入的 `layout` 服务调用非公开方法。兼容边界集中在 [src/host.ts](src/host.ts)：
 

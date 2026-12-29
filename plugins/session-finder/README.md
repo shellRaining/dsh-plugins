@@ -95,7 +95,7 @@ DSH 的 `ctx.sessionSearch` 负责找正文，插件只补它没有的部分：
 
 ## 实现与兼容性
 
-依据 DSH `0.4.0-rc.1` 的源码实现。宿主接口集中在 [src/host/types.ts](src/host/types.ts)，浏览器接口在 [src/client/host.ts](src/client/host.ts)：
+依据 DSH `0.4.0-rc.2` 的源码实现。宿主接口集中在 [src/host/types.ts](src/host/types.ts)，浏览器接口在 [src/client/host.ts](src/client/host.ts)：
 
 | 依赖 | 用途 |
 | --- | --- |

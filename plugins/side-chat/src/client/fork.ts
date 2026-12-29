@@ -9,7 +9,7 @@ function isForkReply(value: unknown): value is ForkReply {
     : reply.ok === false && typeof reply.code === 'string' && typeof reply.message === 'string';
 }
 
-/** 截取主会话最近一次完成的轮次，派生一个侧边会话。网络错误时抛出。 */
+/** 派生一个侧边会话，截取到哪里由宿主端决定。网络错误时抛出。 */
 export async function requestFork(sessionId: string): Promise<ForkReply> {
   // 用相对地址，DSH 挂在反向代理的子路径下时也能找到接口。
   const url = `${FORK_PATH.slice(1)}?${new URLSearchParams({ session: sessionId }).toString()}`;
