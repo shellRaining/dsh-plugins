@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Effort picker",
+    "description": "Type /effort in the composer to choose a reasoning effort the current model supports. After you switch to a model with several levels, the choice opens right away. Everything works from the keyboard, and Escape keeps the effort that came with the switch."
+  }
+}

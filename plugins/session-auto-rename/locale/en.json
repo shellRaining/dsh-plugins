@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Session Auto Rename",
+    "title": "Session auto-rename",
     "description": "Automatically name sessions from the conversation, with a configurable title format and summary language."
   }
 }

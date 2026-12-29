@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-chat-find",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "description": "像浏览器的 Ctrl+F 一样查找焦点所在的那一栏：主对话、右侧栏里的会话、Markdown 和纯文本预览。高亮全部命中、显示计数、逐条跳转，收起的轮次过程会自动展开。",
   "main": "./lib/index.js",

@@ -1,6 +1,6 @@
 {
   "name": "@shellraining/dsh-session-auto-rename",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "根据对话内容自动命名会话，支持自定义标题格式和摘要语言。",
   "keywords": [
     "deepseek-harness",
@@ -20,7 +20,7 @@
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
-  "icon": "./icon.png",
+  "icon": "./icon.svg",
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",
@@ -28,14 +28,14 @@
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "locale",
     "icon.svg",
-    "cordis.patch.yml",
-    "icon.png"
+    "cordis.patch.yml"
   ],
   "engines": {
     "node": ">=24.9.0",

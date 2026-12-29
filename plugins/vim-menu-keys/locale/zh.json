@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Vim 菜单键位",
+    "description": "在弹出菜单、命令选择框和输入框的 / 与 @ 补全里，用 Ctrl-n / Ctrl-j 移到下一项，Ctrl-p / Ctrl-k 移到上一项。没有展开的列表时不拦截这些按键。Windows 和 Linux 上，已被 DSH 快捷键占用的组合不生效。"
+  }
+}

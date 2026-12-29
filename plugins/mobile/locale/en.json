@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mobile layout",
+    "description": "Make the DSH web app comfortable on phones: the left sidebar becomes a push drawer that follows your finger as you swipe, and the conversation drops controls a phone does not need. Applies only on touch screens narrower than 768px; desktop is unchanged."
+  }
+}

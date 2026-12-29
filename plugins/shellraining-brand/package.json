@@ -1,12 +1,13 @@
 {
   "name": "@shellraining/dsh-brand",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.png",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },

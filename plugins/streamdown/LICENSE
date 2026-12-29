@@ -28,3 +28,6 @@ License above: Copyright (c) 2023 LobeHub.
 Files in src/markdown and src/chat that name their source are ported from
 deepseek-ai/deepseek-harness, used under the MIT License above:
 Copyright (c) 2026 DeepSeek.
+
+icon.svg is adapted from Phosphor Icons (https://phosphoricons.com), used under
+the MIT License above: Copyright (c) 2023 Phosphor Icons.

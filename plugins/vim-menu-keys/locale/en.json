@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Vim menu keys",
+    "description": "Use Ctrl-n / Ctrl-j for the next item and Ctrl-p / Ctrl-k for the previous one in popup menus, command pickers, and the / and @ completions. The keys are left alone when no list is open. On Windows and Linux, combinations already bound to DSH shortcuts do not reach the plugin."
+  }
+}

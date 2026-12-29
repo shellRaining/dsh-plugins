@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Layout presets",
+    "description": "Keep the conversation and the right sidebar at a fixed width ratio when the window resizes or the left sidebar opens and closes. Dragging the divider snaps at 1:2, 1:1, and 2:1; double-click it to return to 1:1. Pauses while the right sidebar is full screen."
+  }
+}

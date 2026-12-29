@@ -1,7 +1,7 @@
 <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <path d="M7 9a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v8.5a3 3 0 0 1-3 3h-8.2L11 24.6V20.5h-1a3 3 0 0 1-3-3V9Z" fill="#2F3B52" />
-  <rect x="11" y="10" width="10" height="2.2" rx="1.1" fill="#8FA3C4" />
-  <rect x="11" y="14" width="6.5" height="2.2" rx="1.1" fill="#8FA3C4" />
-  <circle cx="23.5" cy="23.5" r="5.2" fill="#1F2738" stroke="#7CE0B0" stroke-width="2.4" />
-  <path d="m27.3 27.3 3.4 3.4" stroke="#7CE0B0" stroke-width="2.6" stroke-linecap="round" />
+  <!-- magnifying-glass (duotone) from Phosphor Icons, MIT License, Copyright (c) 2023 Phosphor Icons -->
+  <g transform="translate(1 1) scale(0.1328125)" fill="#12AE9B">
+    <path d="M192,112a80,80,0,1,1-80-80A80,80,0,0,1,192,112Z" opacity="0.38" />
+    <path d="M229.66,218.34,179.6,168.28a88.21,88.21,0,1,0-11.32,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z" />
+  </g>
 </svg>

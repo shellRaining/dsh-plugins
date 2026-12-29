@@ -1,23 +1,24 @@
 {
   "name": "@shellraining/dsh-streamdown",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "description": "让助手回复平滑出字、逐字淡入，生成结束时保持排版稳定。",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
-  "icon": "./icon.png",
+  "icon": "./icon.svg",
   "files": [
     "lib",
-    "icon.png",
     "cordis.patch.yml",
     "LICENSE",
     "README.md",
-    "locale"
+    "locale",
+    "icon.svg"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

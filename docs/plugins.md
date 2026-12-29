@@ -1,5 +1,57 @@
 # 插件开发规范
 
+## 新建插件
+
+源码放在 `plugins/<目录名>`，npm 包名用 `@shellraining/dsh-<名称>`。只有客户端的插件可以照着 `plugins/vim-menu-keys` 搭，带宿主服务的参考 `plugins/session-finder`。每个包需要这些文件：
+
+| 文件 | 要求 |
+| --- | --- |
+| `package.json` | 字段要求见下文 |
+| `cordis.patch.yml` | 插入一条插件记录，`name` 与包名一致，`id` 不与其他插件重复。用户会按 `id` 写配置覆盖，发布后不要再改 |
+| `build.ts`、`tsconfig.json` | 构建入口调用 `tools/build-plugin.ts`，类型检查选项见“TypeScript 与构建” |
+| `src/index.ts` | 宿主入口，没有宿主逻辑时也要保留空的 `apply` |
+| `locale/zh.json`、`locale/en.json`、`icon.svg` | 插件列表里的名称、说明和图标，见“展示信息” |
+| `README.md`、`LICENSE` | 用途、用法、依赖的宿主接口和已知限制；许可证末尾写明图标来源 |
+
+`package.json` 里容易漏的字段：
+
+- `exports` 除入口外，还要有 `./cordis.patch.yml`、`./locale/*.json`、`./icon` 和 `./package.json`；`files` 要包含 `lib`、`cordis.patch.yml`、`locale` 和 `icon.svg`。
+- `engines.dsh` 只写核对过的版本范围，`dsh.client.inject` 只列实际用到的宿主包。
+- `publishConfig.access` 设为 `public`，`repository.directory` 指向插件目录。
+
+完成后在根 README 的插件索引里加一行，再按 [质量与验证](quality.md) 检查和预览。首个版本要手动发布并绑定 trusted publishing，步骤见其中的“发布”一节。
+
+## 展示信息
+
+插件管理页显示的名称、说明和图标都从包内资源读取，插件没启用时也一样。缺少 `locale` 时列表直接显示 npm 包名，缺少图标时显示默认图标，类型检查和构建都不会报错，需要自己核对。
+
+- 名称写在 `meta.title`。中文用简短的名词短语，比如“布局预设”，不带 `dsh-` 前缀，中英文之间加空格。英文只大写句首和专有名词，比如 `Side chat`、`Win10 Fluent theme`。
+- 说明写在 `meta.description`，讲清楚怎么触发、有什么效果和限制，按键与界面文字照实际名称写，中英文意思一致。
+- 图标在 `package.json` 里写成 `"icon": "./icon.svg"`，`exports` 的 `./icon` 指向同一个文件。
+
+所有插件的图标用同一套风格，已迁出本仓库的插件也一样：图形取自 [Phosphor Icons](https://phosphoricons.com) 的 duotone 系列，36×36，透明底，每个图标只用一种颜色。颜色按用途选：
+
+| 用途 | 颜色 |
+| --- | --- |
+| 对话与会话整理 | `#3D97F7` |
+| 查找、搜索与历史 | `#12AE9B` |
+| 外观、布局与图表 | `#9B7DF7` |
+| 输入、工具与效率 | `#EE8427` |
+
+从 npm 包 `@phosphor-icons/core` 的 `assets/duotone` 里取路径，填进下面的模板，不要把这个包加进依赖。浅色填充的不透明度由原来的 `0.2` 改为 `0.38`，否则在深色背景下看不清。
+
+```svg
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- <图形名> (duotone) from Phosphor Icons, MIT License, Copyright (c) 2023 Phosphor Icons -->
+  <g transform="translate(1 1) scale(0.1328125)" fill="<用途颜色>">
+    <path d="<浅色填充>" opacity="0.38" />
+    <path d="<线条>" />
+  </g>
+</svg>
+```
+
+选图形时避开已有插件用过的，并在 22px 下对照明暗两种背景，确认能和相邻图标区分开。`LICENSE` 末尾照现有插件写上 Phosphor Icons 的版权声明。shellRaining 品牌插件例外，用圆形头像 PNG。
+
 ## TypeScript 与构建
 
 所有插件业务源码使用 TypeScript，放在包内 `src/`。组件用 `.tsx`，类型声明用 `.d.ts`。每包必须提供 `typecheck` 和 `build` 脚本，能从根目录通过 pnpm 递归执行。
