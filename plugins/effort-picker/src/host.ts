@@ -51,6 +51,26 @@ export interface ModelDirectories {
   directoryFor(sessionId: string): ModelDirectory;
 }
 
+/** 两个原生入口都在提交时读取同一实例的 select。只包装当前会话，不改原型。 */
+export function mapModelSelection(
+  directory: ModelDirectory,
+  transform: (selection: ModelSelection) => ModelSelection,
+): () => void {
+  const original = directory.select;
+  const own = Object.hasOwn(directory, 'select');
+  let active = true;
+  const select = (selection: ModelSelection): Promise<SelectResult> =>
+    original.call(directory, active ? transform(selection) : selection);
+  // 上游若改为只读，保留原生提交和切换后的选择框。
+  if (!Reflect.set(directory, 'select', select)) return () => {};
+  return () => {
+    active = false;
+    if (directory.select !== select) return;
+    if (own) directory.select = original;
+    else Reflect.deleteProperty(directory, 'select');
+  };
+}
+
 // ---- ui-commands：ctx.commandUi
 
 export interface SessionContext {
@@ -93,7 +113,7 @@ export interface CommandUi {
 
 export interface Sessions {
   readonly list: Store<{
-    readonly byId: Readonly<Record<string, { readonly id: string; readonly retainedBy: Readonly<Partial<Record<string, number>>> }>>;
+    readonly byId: Readonly<Record<string, { readonly id: string }>>;
   }>;
   /** 会话作用域；未保留的会话返回 undefined。 */
   scope(sessionId: string): unknown;

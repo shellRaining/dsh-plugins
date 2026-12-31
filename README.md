@@ -11,7 +11,7 @@
 | <img src="plugins/streamdown/icon.svg" width="36" height="36" alt="" /> | [Streamdown](plugins/streamdown) | 助手回复流式渲染，引擎 fork 自 lobehub/streamdown | `dsh plugin --profile web add @shellraining/dsh-streamdown` |
 | <img src="plugins/session-auto-rename/icon.svg" width="36" height="36" alt="" /> | [会话自动命名](plugins/session-auto-rename) | 根据对话自动命名，支持自定义标题格式和摘要语言 | `dsh plugin --profile web add @shellraining/dsh-session-auto-rename` |
 | <img src="plugins/shellraining-brand/icon.png" width="36" height="36" alt="" /> | [shellRaining 品牌](plugins/shellraining-brand) | 替换侧栏和首页的品牌标识；fork 后可替换为自己的资源 | `dsh plugin --profile web add @shellraining/dsh-brand` |
-| <img src="plugins/effort-picker/icon.svg" width="36" height="36" alt="" /> | [思考强度选择](plugins/effort-picker) | `/effort` 选思考强度，切换模型后立即弹出强度列表 | `dsh plugin --profile web add @shellraining/dsh-effort-picker` |
+| <img src="plugins/effort-picker/icon.svg" width="36" height="36" alt="" /> | [思考强度选择](plugins/effort-picker) | 用 `/effort` 或模型菜单选思考强度，切回模型时自动沿用上次的选择 | `dsh plugin --profile web add @shellraining/dsh-effort-picker` |
 | <img src="plugins/vim-menu-keys/icon.svg" width="36" height="36" alt="" /> | [Vim 菜单键位](plugins/vim-menu-keys) | 弹出列表里用 `Ctrl-n`/`Ctrl-p`、`Ctrl-j`/`Ctrl-k` 上下移动 | `dsh plugin --profile web add @shellraining/dsh-vim-menu-keys` |
 | <img src="plugins/session-history/icon.svg" width="36" height="36" alt="" /> | [历史会话](plugins/session-history) | 侧栏新页面按工作区浏览全部会话和归档状态，已归档会话不用取消归档也能查看 | `dsh plugin --profile web add @shellraining/dsh-session-history` |
 | <img src="plugins/session-finder/icon.svg" width="36" height="36" alt="" /> | [会话搜索](plugins/session-finder) | ⌘⇧K 凭标题、时间、工作区或对话内容找到任意会话，中文按任意片段匹配，回车打开并定位到命中处 | `dsh plugin --profile web add @shellraining/dsh-session-finder` |

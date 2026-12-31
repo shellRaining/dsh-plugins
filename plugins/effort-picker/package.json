@@ -1,8 +1,8 @@
 {
   "name": "@shellraining/dsh-effort-picker",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "type": "module",
-  "description": "用 /effort 选择思考强度，切换模型后立即弹出强度选择，全程键盘操作",
+  "description": "用 /effort 或模型菜单选择思考强度，按供应商和模型记住选择，切回时自动恢复",
   "main": "./lib/index.js",
   "exports": {
     ".": "./lib/index.js",

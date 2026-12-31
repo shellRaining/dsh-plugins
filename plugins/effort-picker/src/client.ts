@@ -1,9 +1,10 @@
 // `/effort`：在当前模型公布的思考强度之间选择。
-// 本页面刚把会话切到另一个模型时，接着让用户用键盘选强度：
-// 来自 /model 就弹出 /effort 选择框；来自输入框的模型菜单，就回到那个菜单的“思考强度”二级页。
+// 切换模型时带上该供应商和模型的偏好，只有还没选过时才打开强度选择。
 import { IconThinkOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { mapModelSelection } from './host.ts';
+import { remember, rememberedId } from './memory.ts';
 import type {
-  ClientContext, CommandUi, ModelDirectories, ModelDirectoryState, ModelSelection,
+  ClientContext, CommandUi, ModelDirectory, ModelDirectoryState, ModelSelection,
   PopupController, PopupSelectSpec, SelectOption, Sessions,
 } from './host.ts';
 
@@ -20,21 +21,23 @@ const OFF_HIDDEN_PROVIDERS: ReadonlySet<string> = new Set(['deepseek-account', '
 
 const ZH = {
   label: '思考强度',
-  description: '切换当前模型的思考强度',
+  description: '设置思考强度，下次切回这个模型时自动沿用',
   search: '搜索思考强度',
   empty: '当前模型没有可选的思考强度',
   noResults: '没有匹配的思考强度',
   noModel: '还没有选择模型',
+  staleOption: '模型或可用强度已变更，请重新打开 /effort',
   sessionInUse: '会话正被其他正在运行的 DSH 占用，退出后重试',
   providerDefault: '默认',
 };
 const EN: typeof ZH = {
   label: 'Reasoning effort',
-  description: 'Change the reasoning effort of the current model',
+  description: 'Choose a reasoning effort to use again when you switch back to this model',
   search: 'Search efforts',
   empty: 'The current model has no reasoning efforts',
   noResults: 'No matching effort',
   noModel: 'No model is selected',
+  staleOption: 'The model or available efforts changed. Reopen /effort.',
   sessionInUse: 'Another running DSH holds this session; quit it and try again',
   providerDefault: 'Default',
 };
@@ -79,22 +82,30 @@ function effortEntriesOf(
   ];
 }
 
+// 选择框打开期间，其他窗口可能已经切换了模型。旧选项不能提交给新模型。
+function optionId(route: ModelSelection, entry: EffortEntry): string {
+  return JSON.stringify([route.provider, route.model, entry.id]);
+}
+
 function effortOptions(state: ModelDirectoryState, providerDefaultLabel: () => string): SelectOption[] {
   const current = state.current;
   if (current === null) return [];
   const reasoning = reasoningOf(state, current);
   const active = current.reasoningEffort ?? reasoning?.defaultEffort;
   return effortEntriesOf(state, current, providerDefaultLabel).map(entry => ({
-    id: entry.id,
+    id: optionId(current, entry),
     label: entry.label,
     ...entry.detail === undefined ? {} : { detail: entry.detail },
     ...entry.effort === active ? { active: true } : {},
   }));
 }
 
-function decodeEffortOptionId(optionId: string): string | undefined {
-  if (optionId === PROVIDER_DEFAULT_ID) return undefined;
-  return optionId.startsWith(EFFORT_ID_PREFIX) ? optionId.slice(EFFORT_ID_PREFIX.length) : optionId;
+function withEffort(route: ModelSelection, reasoningEffort: string | undefined): ModelSelection {
+  return {
+    provider: route.provider,
+    model: route.model,
+    ...reasoningEffort === undefined ? {} : { reasoningEffort },
+  };
 }
 
 /**
@@ -113,10 +124,7 @@ function followActiveSessions(
     for (const row of rows) {
       if (!usable(row.id)) continue;
       const sessionScope = sessions.scope(row.id);
-      const retained = Object.values(row.retainedBy).some(count => (count ?? 0) > 0);
-      if (sessionScope !== undefined && (retained || sessionScope !== undefined)) {
-        activeScopes.set(row.id, sessionScope);
-      }
+      if (sessionScope !== undefined) activeScopes.set(row.id, sessionScope);
     }
     for (const [id, entry] of attached) {
       if (!activeScopes.has(id) || activeScopes.get(id) !== entry.scope) {
@@ -139,28 +147,61 @@ function followActiveSessions(
   };
 }
 
-/**
- * 本页面的一次选择成功且换了模型时调用 onSwitch。
- * `pending` 只记录本页面发起的选择，其他窗口或宿主改动不会触发。
- */
-function watchModelSwitch(
-  directories: ModelDirectories,
-  sessionId: string,
+/** 只在本页主动切换模型时恢复，打开旧会话和接收其他窗口的变更不触发。 */
+function trackEfforts(
+  directory: ModelDirectory,
   providerDefaultLabel: () => string,
-  onSwitch: () => void,
+  ask: (route: ModelSelection) => () => void,
 ): () => void {
-  const store = directories.directoryFor(sessionId).store;
+  const { store } = directory;
+  const unmap = mapModelSelection(directory, selection => {
+    const state = store.getSnapshot();
+    if (sameRoute(state.current, selection)) return selection;
+    const reasoning = reasoningOf(state, selection);
+    // /model 传默认档，菜单省略强度。其他调用方明确指定的非默认档优先。
+    if (!reasoning || (selection.reasoningEffort !== undefined && selection.reasoningEffort !== reasoning.defaultEffort)) {
+      return selection;
+    }
+    const id = rememberedId(selection);
+    if (id === null || id === PROVIDER_DEFAULT_ID) return selection;
+    const entries = effortEntriesOf(state, selection, providerDefaultLabel);
+    const saved = entries.find(entry => entry.id === id);
+    return saved && entries.length > 1 ? withEffort(selection, saved.effort) : selection;
+  });
+
   let previous = store.getSnapshot();
-  // 选择开始时的模型，用于判断这次选择是否换了模型。
   let base = previous.current;
-  return store.subscribe(() => {
+  let cancelAsk = (): void => {};
+  const stop = store.subscribe(() => {
     const next = store.getSnapshot();
     const picked = previous.pending;
-    if (picked === null && next.pending !== null) base = next.current;
     previous = next;
-    if (picked === null || next.pending !== null || next.status !== 'ready' || sameRoute(base, picked)) return;
-    if (effortEntriesOf(next, picked, providerDefaultLabel).length > 1) onSwitch();
+    if (next.pending !== null) {
+      if (!sameRoute(picked, next.pending)) base = next.current;
+      cancelAsk();
+      return;
+    }
+    // pending 只来自本页。宿主丢弃被新请求取代的结果，失败和重连不记忆。
+    if (picked === null || next.status !== 'ready') return;
+    const entries = effortEntriesOf(next, picked, providerDefaultLabel);
+    const defaultEffort = reasoningOf(next, picked)?.defaultEffort;
+    const effort = picked.reasoningEffort ?? defaultEffort;
+    if (sameRoute(base, picked)) {
+      // /model 重新确认当前模型时也会提交，不能用旧会话的值覆盖偏好。
+      if (entries.length < 2 || effort === (base?.reasoningEffort ?? defaultEffort)) return;
+      const entry = entries.find(candidate => candidate.effort === effort);
+      if (entry) remember(picked, entry.id);
+      return;
+    }
+    const id = rememberedId(picked);
+    if (id === PROVIDER_DEFAULT_ID) return;
+    const saved = entries.find(entry => entry.id === id);
+    // 只在成功切换且目录里仍有该模型的强度信息时清除失效档位。
+    if (id !== null && !saved && reasoningOf(next, picked)) remember(picked, null);
+    if (entries.length < 2 || effort !== defaultEffort || (saved && saved.effort === effort)) return;
+    cancelAsk = ask(picked);
   });
+  return () => { stop(); cancelAsk(); unmap(); };
 }
 
 /** 等 React 提交后再执行：每帧检查一次，最多等几帧；返回取消函数供卸载清理。 */
@@ -189,44 +230,25 @@ function isFocusedModelTrigger(el: Element | null): el is HTMLButtonElement {
     && el.querySelector('[data-model-id]') !== null;
 }
 
-/**
- * 刚在输入框模型菜单里选完模型时，按钮带有 `data-selection-focus`。
- * 优先在该会话自己的 `[data-conversation-session]` 容器内查找，防止主栏与右栏串栏；
- * 仅当页面上找不到该会话容器且全局只有一个模型菜单触发器时才回退到全局唯一触发器。
- */
-function composerMenuTrigger(sessionId: string): HTMLButtonElement | null {
-  const selector = `[data-conversation-session="${CSS.escape(sessionId)}"]`;
-  const containers = document.querySelectorAll<HTMLElement>(selector);
-  if (containers.length > 0) {
-    const active = document.activeElement;
-    if (isFocusedModelTrigger(active)) {
-      for (const container of containers) {
-        if (container.contains(active)) return active;
-      }
-    }
-    for (const container of containers) {
-      for (const candidate of container.querySelectorAll('button[aria-haspopup="menu"][data-selection-focus]')) {
-        if (isFocusedModelTrigger(candidate)) return candidate;
-      }
-    }
-    return null;
-  }
-  const allTriggers = Array.from(
-    document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'),
-  ).filter(button => button.querySelector('[data-model-id]') !== null);
-  const only = allTriggers.length === 1 ? (allTriggers[0] ?? null) : null;
-  return isFocusedModelTrigger(only) ? only : null;
+/** 提交期间用户可能已经打开了另一个会话，不要在原会话抢焦点或点击另一栏的按钮。 */
+function canPrompt(sessionId: string): boolean {
+  const active = document.activeElement;
+  const owner = active?.closest('[data-conversation-session]');
+  if (owner) return owner.getAttribute('data-conversation-session') === sessionId;
+  // 老版本没有会话容器；新版本只在焦点暂时回到页面本身且原会话仍可见时兜底。
+  if (!document.querySelector('[data-conversation-session]')) return true;
+  return active === document.body && document.querySelector(`[data-conversation-session="${CSS.escape(sessionId)}"]`) !== null;
 }
 
 /** 重新打开输入框模型菜单，进入它自带的“思考强度”二级页。 */
-function openComposerEffortPane(trigger: HTMLButtonElement): () => void {
+function openComposerEffortPane(trigger: HTMLButtonElement, current: () => boolean, onOpen: () => void): () => void {
   let cancelInner = (): void => {};
   const idle = (): HTMLButtonElement | null =>
     trigger.isConnected && document.activeElement === trigger && trigger.getAttribute('aria-expanded') === 'false'
       ? trigger
       : null;
   const cancelOuter = whenReady(idle, () => {
-    if (!trigger.isConnected) return;
+    if (!trigger.isConnected || !current()) return;
     trigger.click();
     cancelInner = whenReady(() => {
       if (!trigger.isConnected) return null;
@@ -236,7 +258,9 @@ function openComposerEffortPane(trigger: HTMLButtonElement): () => void {
       // 这时第二行是其他插件加的行（如智能体团队），带 data-model-menu-pane，跳过它继续等。
       return menu?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not([data-model-menu-pane])')[1] ?? null;
     }, (cell) => {
-      if (cell.isConnected) cell.click();
+      if (!cell.isConnected || cell.disabled || !current()) return;
+      cell.click();
+      onOpen();
     });
   });
   return () => {
@@ -278,14 +302,18 @@ export function apply(ctx: ClientContext): void {
       options: async session => effortOptions(await models.directoryFor(session.sessionId).load(), providerDefaultLabel),
       onSelect: async (option, session) => {
         const directory = models.directoryFor(session.sessionId);
-        const current = directory.store.getSnapshot().current;
+        const state = directory.store.getSnapshot();
+        const current = state.current;
         if (current === null) throw new Error(t('noModel'));
-        const reasoningEffort = decodeEffortOptionId(option.id);
-        const result = await directory.select({
-          provider: current.provider,
-          model: current.model,
-          ...reasoningEffort === undefined ? {} : { reasoningEffort },
-        });
+        const entries = effortEntriesOf(state, current, providerDefaultLabel);
+        const entry = entries.find(item => optionId(current, item) === option.id);
+        if (state.pending !== null || !entry) throw new Error(t('staleOption'));
+        // 在旧会话中用 /effort 确认当前档也算明确选择，不必向宿主重复提交。
+        if (entry.effort === (current.reasoningEffort ?? reasoningOf(state, current)?.defaultEffort)) {
+          if (entries.length > 1) remember(current, entry.id);
+          return;
+        }
+        const result = await directory.select(withEffort(current, entry.effort));
         if (!result.ok) throw new Error(result.error.code === 'session/writer-held' ? t('sessionInUse') : result.error.message);
       },
     };
@@ -299,7 +327,7 @@ export function apply(ctx: ClientContext): void {
       ui: spec,
     }), `${name}: /${COMMAND}`);
 
-    const openPicker = (sessionId: string): void => {
+    const openPicker = (sessionId: string, onOpen: () => void): void => {
       const sessionScope = sessions.scope(sessionId);
       if (sessionScope === undefined) return;
       const popup = commandUi.popupFor(sessionScope) as PopupController;
@@ -307,27 +335,35 @@ export function apply(ctx: ClientContext): void {
       if (popup.state.getSnapshot().open) return;
       // 无草稿时 token 不匹配，选完后输入框保持原样。
       popup.open(COMMAND, spec, { sessionId }, { via: 'enter', token: `/${COMMAND}` });
+      onOpen();
     };
 
     scope.effect(() => followActiveSessions(sessions, usable, (sessionId) => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let cancelPane = (): void => {};
-      const stop = watchModelSwitch(models, sessionId, providerDefaultLabel, () => {
-        clearTimeout(timer);
-        cancelPane();
+      const directory = models.directoryFor(sessionId);
+      return trackEfforts(directory, providerDefaultLabel, route => {
+        let cancelWait = (): void => {};
+        let cancelPane = (): void => {};
+        const current = (): boolean => {
+          const state = directory.store.getSnapshot();
+          return state.pending === null && sameRoute(state.current, route);
+        };
+        // 先记下默认档。按 Escape 或点选已勾选的档位时，宿主不会再提交选择。
+        const onOpen = (): void => {
+          if (rememberedId(route) === null) remember(route, PROVIDER_DEFAULT_ID);
+        };
         // /model 的选择框在 onSelect 返回后的微任务里才关闭并把焦点还给输入框，
         // 推迟到下一个任务再打开，避免被它当成同一次选择收尾。
-        timer = setTimeout(() => {
-          const trigger = composerMenuTrigger(sessionId);
-          if (trigger === null) openPicker(sessionId);
-          else cancelPane = openComposerEffortPane(trigger);
+        const timer = setTimeout(() => {
+          // 会话的当前选择可能比提交成功的通知稍晚到达。
+          cancelWait = whenReady(() => current() ? route : null, () => {
+            if (!canPrompt(sessionId)) return;
+            const active = document.activeElement;
+            if (isFocusedModelTrigger(active)) cancelPane = openComposerEffortPane(active, current, onOpen);
+            else openPicker(sessionId, onOpen);
+          });
         }, 0);
+        return () => { clearTimeout(timer); cancelWait(); cancelPane(); };
       });
-      return () => {
-        clearTimeout(timer);
-        cancelPane();
-        stop();
-      };
-    }), `${name}: ask after model switch`);
+    }), `${name}: remember reasoning effort`);
   });
 }
